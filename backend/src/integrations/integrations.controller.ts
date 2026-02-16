@@ -40,7 +40,9 @@ export class IntegrationsController {
     @Query('state') state: string,
     @Res() res: Response,
   ) {
+    console.log('[RC] GET /integrations/ringcentral/auth — state present:', !!state);
     if (!state) {
+      console.log('[RC] auth redirect — missing state');
       return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_missing_state`);
     }
     let userId: string;
@@ -52,13 +54,16 @@ export class IntegrationsController {
         return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_invalid_state`);
       }
       userId = decoded.userId;
+      console.log('[RC] auth redirect — state verified, userId:', userId);
     } catch {
+      console.log('[RC] auth redirect — invalid state');
       return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_invalid_state`);
     }
     if (!this.ringCentral.isConfigured()) {
       return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_not_configured`);
     }
     const { authUrl } = this.authService.getRingCentralAuthUrl(userId);
+    console.log('[RC] auth redirect — redirecting to RingCentral OAuth');
     return res.redirect(authUrl);
   }
 
@@ -70,6 +75,7 @@ export class IntegrationsController {
   @Get('init')
   @UseGuards(JwtAuthGuard)
   async init(@CurrentUser() user: JWTPayload) {
+    console.log('[RC] GET /integrations/ringcentral/init — userId:', user?.sub);
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
     if (!this.ringCentral.isConfigured()) {
       const missing = this.ringCentral.getMissingEnv();
@@ -78,6 +84,7 @@ export class IntegrationsController {
       );
     }
     const { url } = this.authService.getRingCentralInitUrl(user.sub);
+    console.log('[RC] init — returning URL (backend redirect flow)');
     return { url };
   }
 
@@ -89,12 +96,20 @@ export class IntegrationsController {
   @UseGuards(JwtAuthGuard)
   async status(@CurrentUser() user: JWTPayload) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
-    const { data } = await this.supabase
+    console.log('[RC] [Supabase] select ringcentral_tokens (integrations/status) userId:', user.sub);
+    const { data, error } = await this.supabase
       .getClient()
       .from('ringcentral_tokens')
       .select('id, expires_at')
       .eq('user_id', user.sub)
       .single();
-    return { connected: !!data, expiresAt: data?.expires_at ?? null };
+    if (error) {
+      console.error('[RC] [Supabase] select ringcentral_tokens failed:', error.message, error.code);
+    } else {
+      console.log('[RC] [Supabase] select ringcentral_tokens result:', data ? 'found' : 'not found');
+    }
+    const connected = !!data;
+    console.log('[RC] GET /integrations/ringcentral/status — userId:', user.sub, 'connected:', connected);
+    return { connected, expiresAt: data?.expires_at ?? null };
   }
 }

@@ -14,7 +14,7 @@ const raw = {
   googleCallbackUrl: process.env.CALLBACK_URL ?? '',
   ringcentralClientId: process.env.RINGCENTRAL_CLIENT_ID ?? '',
   ringcentralClientSecret: process.env.RINGCENTRAL_CLIENT_SECRET ?? '',
-  ringcentralServer: process.env.RINGCENTRAL_SERVER ?? 'https://platform.ringcentral.com',
+  ringcentralServer: process.env.RINGCENTRAL_SERVER ?? '',
   ringcentralCallbackUrl: process.env.RINGCENTRAL_CALLBACK_URL ?? '',
   deepgramApiKey: process.env.DEEPGRAM_API_KEY ?? '',
 };
