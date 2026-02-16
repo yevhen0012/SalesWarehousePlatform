@@ -1,4 +1,4 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, Get, UnauthorizedException, UseGuards } from '@nestjs/common';
 import type { Organization } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -16,7 +16,8 @@ export class MeController {
     if (!userId) {
       return { user: null, orgs: [] };
     }
-    const [profile, members, allOrgs] = await Promise.all([
+    const [dbUser, profile, members, allOrgs] = await Promise.all([
+      this.prisma.user.findUnique({ where: { id: userId }, select: { id: true } }),
       this.prisma.profile.findUnique({
         where: { id: userId },
         select: {
@@ -36,6 +37,9 @@ export class MeController {
         select: { id: true, name: true, slug: true },
       }),
     ]);
+    if (!dbUser) {
+      throw new UnauthorizedException('User no longer exists (e.g. database reset)');
+    }
     const platformRole = profile?.platformRole ?? 'rep';
     const fullName = profile?.fullName ?? null;
     const avatarUrl = profile?.avatarUrl ?? null;

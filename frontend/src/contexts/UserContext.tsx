@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { api, getToken, type MeResponse, type PlatformRole } from "@/lib/api";
+import { api, type MeResponse, type PlatformRole } from "@/lib/api";
 
 type UserContextValue = {
   user: MeResponse["user"];
@@ -29,21 +29,40 @@ export function UserProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const refetch = useCallback(async () => {
-    const token = await getToken();
-    if (!token) {
-      setData({ user: null, orgs: [] });
-      setLoading(false);
-      return;
-    }
+    setLoading(true);
     try {
       const res = await api.getMe();
       setData(res);
     } catch {
+      // 401 / session invalid (e.g. DB reset) — clearAuthState already ran in api.request
       setData({ user: null, orgs: [] });
     } finally {
       setLoading(false);
     }
   }, []);
+
+  // React to auth:session-lost (logout, 401) so UI clears immediately
+  useEffect(() => {
+    function onSessionLost() {
+      setData({ user: null, orgs: [] });
+      setLoading(false);
+    }
+    if (typeof window !== "undefined") {
+      window.addEventListener("auth:session-lost", onSessionLost);
+      return () => window.removeEventListener("auth:session-lost", onSessionLost);
+    }
+  }, []);
+
+  // React to auth:login-success so UserContext refetches with new token (fixes stale role after logout→login)
+  useEffect(() => {
+    function onLoginSuccess() {
+      refetch();
+    }
+    if (typeof window !== "undefined") {
+      window.addEventListener("auth:login-success", onLoginSuccess);
+      return () => window.removeEventListener("auth:login-success", onLoginSuccess);
+    }
+  }, [refetch]);
 
   useEffect(() => {
     refetch();

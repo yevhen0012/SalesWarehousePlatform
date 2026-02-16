@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { getDashboardRedirectForRole } from "@/lib/roles";
-import { api, type ApiError } from "@/lib/api";
+import { api, notifyLoginSuccess, type ApiError } from "@/lib/api";
 
 function GoogleCallbackContent() {
   const router = useRouter();
@@ -28,11 +28,8 @@ function GoogleCallbackContent() {
     api
       .exchangeGoogleCode(code, redirectUri)
       .then((res) => {
-        const token =
-          (res as { token?: string }).token ?? (res as { access_token?: string }).access_token;
-        if (token && res.user && typeof window !== "undefined") {
-          localStorage.setItem("token", token);
-          localStorage.setItem("user", JSON.stringify(res.user));
+        if (res.user) {
+          notifyLoginSuccess();
         }
         setStatus("success");
         router.replace(getDashboardRedirectForRole(res.user.platformRole));

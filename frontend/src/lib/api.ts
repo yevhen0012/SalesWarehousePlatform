@@ -37,21 +37,42 @@ export type MeResponse = {
 
 export type OrgResponse = { id: string; name: string; slug: string; role?: OrgRole };
 
-/** Get stored auth token (for conditional /me and auth checks). */
+/** Auth uses httpOnly cookie. No token in localStorage. */
 export async function getToken(): Promise<string | null> {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("token");
+  return null;
 }
 
-/** Clear all client caches on logout (localStorage + sessionStorage). */
+/** Logout: call backend to clear cookie, then notify session lost. */
+export function logout(): void {
+  if (typeof window === "undefined") return;
+  fetch(`${API_BASE}/auth/logout`, {
+    method: "POST",
+    credentials: "include",
+  }).catch(() => {});
+  window.dispatchEvent(new CustomEvent("auth:session-lost"));
+}
+
+/** Clear all client caches (for compatibility). Calls logout to clear server session. */
 export function clearAllCaches(): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.clear();
     sessionStorage.clear();
+    logout();
   } catch {
     // ignore
   }
+}
+
+/** Notify that login succeeded — triggers UserContext refetch so role/user update. */
+export function notifyLoginSuccess(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("auth:login-success"));
+}
+
+/** Session lost (401 or logout). */
+export function clearAuthState(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("auth:session-lost"));
 }
 
 async function request<T>(
@@ -67,18 +88,15 @@ async function request<T>(
     "Content-Type": "application/json",
     ...(init.headers as Record<string, string>),
   };
-  if (auth) {
-    const token = await getToken();
-    if (token) headers["Authorization"] = `Bearer ${token}`;
-  }
   const res = await fetch(url.toString(), {
     ...init,
     headers,
+    credentials: "include",
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && auth && typeof window !== "undefined") {
-      localStorage.removeItem("token");
+      clearAuthState();
     }
     const err: ApiError = (data as ApiError)?.message
       ? (data as ApiError)
@@ -184,9 +202,14 @@ export const api = {
     });
   },
 
-  /** Get current user and orgs (requires auth). */
+  /** Get current user and orgs (requires auth via cookie). */
   async getMe(): Promise<MeResponse> {
     return request<MeResponse>("/me", { auth: true });
+  },
+
+  /** Get short-lived token for WebSocket (requires auth via cookie). */
+  async getWsToken(): Promise<{ token: string }> {
+    return request<{ token: string }>("/auth/ws-token", { auth: true });
   },
 
   /** List organizations (requires auth). */
@@ -266,27 +289,18 @@ export const api = {
    * Backend then redirects to RingCentral OAuth.
    */
   async getRingCentralInitUrl(): Promise<{ url: string }> {
-    console.log("[RC] api.getRingCentralInitUrl — calling GET /integrations/ringcentral/init");
-    const res = await request<{ url: string }>("/integrations/ringcentral/init", { auth: true });
-    console.log("[RC] api.getRingCentralInitUrl — got url");
-    return res;
+    return request<{ url: string }>("/integrations/ringcentral/init", { auth: true });
   },
 
   /** Check if RingCentral is connected (requires auth). */
   async getRingCentralStatus(): Promise<{ connected: boolean; expiresAt?: string | null }> {
-    console.log("[RC] api.getRingCentralStatus — calling status endpoint");
     try {
-      const res = await request<{ connected: boolean; expiresAt?: string | null }>(
+      return await request<{ connected: boolean; expiresAt?: string | null }>(
         "/integrations/ringcentral/status",
         { auth: true }
       );
-      console.log("[RC] api.getRingCentralStatus — response", res);
-      return res;
-    } catch (err) {
-      console.log("[RC] api.getRingCentralStatus — integrations failed, trying auth fallback", err);
-      const res = await request<{ connected: boolean }>("/auth/ringcentral/status", { auth: true });
-      console.log("[RC] api.getRingCentralStatus — auth fallback response", res);
-      return res;
+    } catch {
+      return request<{ connected: boolean }>("/auth/ringcentral/status", { auth: true });
     }
   },
 

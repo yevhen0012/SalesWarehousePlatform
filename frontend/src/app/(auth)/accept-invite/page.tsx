@@ -12,7 +12,7 @@ import {
   validatePassword,
   validateConfirmPassword,
 } from "@/lib/validation";
-import { api, type ApiError } from "@/lib/api";
+import { api, notifyLoginSuccess, type ApiError } from "@/lib/api";
 
 function AcceptInviteContent() {
   const router = useRouter();
@@ -45,10 +45,8 @@ function AcceptInviteContent() {
     setFormError(null);
     try {
       const res = await api.acceptInvite(token, password);
-      const t = (res as { token?: string }).token ?? (res as { access_token?: string }).access_token;
-      if (t && res.user && typeof window !== "undefined") {
-        localStorage.setItem("token", t);
-        localStorage.setItem("user", JSON.stringify(res.user));
+      if (res.user) {
+        notifyLoginSuccess();
       }
       router.push(getDashboardRedirectForRole(res.user.platformRole));
       return;

@@ -4,11 +4,13 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
 import { useWebSocket, type WebSocketStatus } from "@/lib/websocket";
+import { api } from "@/lib/api";
 
 type WebSocketContextValue = {
   status: WebSocketStatus;
@@ -23,12 +25,23 @@ const MAX_MESSAGES = 100;
 
 export function WebSocketProvider({ children }: { children: ReactNode }) {
   const [messages, setMessages] = useState<unknown[]>([]);
+  const [wsToken, setWsToken] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.getWsToken().then((r) => setWsToken(r.token)).catch(() => setWsToken(null));
+  }, []);
 
   const handleMessage = useCallback((data: unknown) => {
+    const msg = data as { type?: string };
+    if (msg?.type === "user-update" && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("auth:login-success"));
+    }
     setMessages((prev) => [...prev.slice(-(MAX_MESSAGES - 1)), data]);
   }, []);
 
   const { status, lastMessage } = useWebSocket({
+    token: wsToken,
+    path: "ws",
     onMessage: handleMessage,
   });
 

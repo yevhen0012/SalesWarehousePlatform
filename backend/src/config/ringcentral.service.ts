@@ -43,17 +43,12 @@ export class RingCentralService {
 
   async getValidAccessToken(userId: string): Promise<string | null> {
     const supabase = this.supabase.getClient();
-    console.log('[RC] [Supabase] select ringcentral_tokens (getValidAccessToken) userId:', userId);
     const { data: row, error } = await supabase
       .from('ringcentral_tokens')
       .select('access_token, refresh_token, expires_at')
       .eq('user_id', userId)
       .single();
-    if (error) {
-      console.error('[RC] [Supabase] select ringcentral_tokens failed:', error.message, error.code);
-      return null;
-    }
-    console.log('[RC] [Supabase] select ringcentral_tokens result:', row ? 'found' : 'not found');
+    if (error) return null;
     if (!row?.access_token || !row?.refresh_token) return null;
     const expiresAt = new Date(row.expires_at).getTime();
     const now = Date.now();
@@ -71,17 +66,13 @@ export class RingCentralService {
         client_secret: env.ringcentralClientSecret,
       }).toString(),
     });
-    if (!res.ok) {
-      console.error('RingCentral token refresh failed:', await res.text());
-      return null;
-    }
+    if (!res.ok) return null;
     const data = (await res.json()) as {
       access_token?: string;
       refresh_token?: string;
       expires_in?: number;
     };
     const newExpiresAt = new Date(now + (data.expires_in ?? 3600) * 1000).toISOString();
-    console.log('[RC] [Supabase] upsert ringcentral_tokens (refresh) userId:', userId);
     const { error: upsertError } = await supabase.from('ringcentral_tokens').upsert(
       {
         user_id: userId,
@@ -93,9 +84,7 @@ export class RingCentralService {
       { onConflict: 'user_id' },
     );
     if (upsertError) {
-      console.error('[RC] [Supabase] upsert ringcentral_tokens (refresh) failed:', upsertError.message, upsertError.code);
-    } else {
-      console.log('[RC] [Supabase] upsert ringcentral_tokens (refresh) ok');
+      // Ignore upsert errors
     }
     return data.access_token ?? null;
   }

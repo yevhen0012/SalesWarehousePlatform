@@ -6,7 +6,7 @@ import Link from "next/link";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { AuthCard } from "@/components/ui/AuthCard";
 import { LogoBadge } from "@/components/auth/LogoBadge";
-import { api } from "@/lib/api";
+import { api, notifyLoginSuccess } from "@/lib/api";
 
 export default function ConfirmEmailPage() {
   const router = useRouter();
@@ -23,11 +23,7 @@ export default function ConfirmEmailPage() {
       api
         .exchangeSupabaseSession(accessToken)
         .then((res) => {
-          const t = (res as { token?: string }).token ?? (res as { access_token?: string }).access_token;
-          if (t && res.user && typeof window !== "undefined") {
-            localStorage.setItem("token", t);
-            localStorage.setItem("user", JSON.stringify(res.user));
-          }
+          if (res.user) notifyLoginSuccess();
           setStatus("verified");
           window.history.replaceState(null, "", window.location.pathname);
           setTimeout(() => router.replace("/dashboard"), 2000);
