@@ -14,6 +14,7 @@ import {
   MessageSquare,
 } from "lucide-react";
 import { useWebSocket } from "@/lib/websocket";
+import { api } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 
 export type TranscriptEntry = {
@@ -37,7 +38,7 @@ const MOCK_LINES: { speaker: "agent" | "customer"; text: string }[] = [
 ];
 
 export function RepPortal() {
-  const [token, setToken] = useState<string | null>(null);
+  const [wsToken, setWsToken] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
   const [checklist, setChecklist] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(DEFAULT_CHECKLIST.map((c) => [c.id, false]))
@@ -47,7 +48,7 @@ export function RepPortal() {
   const transcriptEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    queueMicrotask(() => setToken(typeof window !== "undefined" ? localStorage.getItem("token") : null));
+    api.getWsToken().then((r) => setWsToken(r.token)).catch(() => setWsToken(null));
   }, []);
 
   const handleMessage = useCallback((data: unknown) => {
@@ -73,7 +74,7 @@ export function RepPortal() {
   }, []);
 
   const { status } = useWebSocket({
-    token,
+    token: wsToken,
     onMessage: handleMessage,
     reconnect: true,
   });

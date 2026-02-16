@@ -92,7 +92,6 @@ export class AuthService {
       code,
       expiresAt: Date.now() + DEV_CODE_EXPIRY_MS,
     });
-    console.log('[dev] Verification code for', email, ':', code);
   }
 
   /** Dev only: verify against in-memory code. Returns true if valid. */
@@ -247,7 +246,7 @@ export class AuthService {
         options: { shouldCreateUser: true },
       });
       if (error) {
-        console.error('[signup] Supabase OTP send failed:', error.message);
+        // Supabase OTP send failed
       }
     }
     this.devCodeCreateAndLog(normalizedEmail);
@@ -559,7 +558,6 @@ export class AuthService {
   }
 
   getRingCentralAuthUrl(userId: string): { authUrl: string } {
-    console.log('[RC] getRingCentralAuthUrl — building auth URL for userId:', userId);
     const state = this.jwtService.sign(
       { userId, nonce: crypto.randomBytes(16).toString('hex') },
       { secret: env.sessionSecret, expiresIn: '10m' },
@@ -575,7 +573,6 @@ export class AuthService {
    * State JWT is short-lived and contains userId.
    */
   getRingCentralInitUrl(userId: string): { url: string } {
-    console.log('[RC] getRingCentralInitUrl — building init URL for userId:', userId);
     const initState = this.jwtService.sign(
       { userId, purpose: 'rc_init', nonce: crypto.randomBytes(16).toString('hex') },
       { secret: env.sessionSecret, expiresIn: '5m' },

@@ -69,6 +69,17 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     client.callId = null;
   }
 
+  /** Send message to all WS connections for a specific user (e.g. user-update sync). */
+  sendToUser(userId: string, msg: object) {
+    const data = JSON.stringify(msg);
+    this.server.clients.forEach((c) => {
+      const ws = c as unknown as WebSocketClient;
+      if (ws.readyState === 1 && ws.userId === userId) {
+        ws.send(data);
+      }
+    });
+  }
+
   /** Broadcast to all clients subscribed to this callId */
   private broadcastToCall(callId: string, msg: object) {
     const data = JSON.stringify(msg);

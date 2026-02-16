@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { getDashboardRedirectForRole } from "@/lib/roles";
-import { api } from "@/lib/api";
+import { api, notifyLoginSuccess } from "@/lib/api";
 
 function AuthCallbackContent() {
   const router = useRouter();
@@ -12,17 +12,13 @@ function AuthCallbackContent() {
   const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
 
   useEffect(() => {
-    const token = searchParams.get("token");
     const userParam = searchParams.get("user");
 
-    // Google (or other) callback with ?token= & user=
-    if (token) {
+    // Google (or other) callback: backend sets cookie, redirects with ?user= (and optionally ?token= for legacy)
+    if (userParam) {
       try {
-        const user = userParam ? (JSON.parse(decodeURIComponent(userParam)) as { id: string; email?: string; platformRole?: "rep" | "admin" | "super_admin" }) : { id: "", email: "" };
-        if (typeof window !== "undefined") {
-          localStorage.setItem("token", token);
-          localStorage.setItem("user", JSON.stringify(user));
-        }
+        const user = JSON.parse(decodeURIComponent(userParam)) as { id: string; email?: string; platformRole?: "rep" | "admin" | "super_admin" };
+        notifyLoginSuccess();
         queueMicrotask(() => setStatus("success"));
         router.replace(user.platformRole ? getDashboardRedirectForRole(user.platformRole) : "/dashboard");
       } catch {
@@ -45,11 +41,7 @@ function AuthCallbackContent() {
         api
           .exchangeSupabaseSession(accessToken)
           .then((res) => {
-            const t = (res as { token?: string }).token ?? (res as { access_token?: string }).access_token;
-            if (t && res.user && typeof window !== "undefined") {
-              localStorage.setItem("token", t);
-              localStorage.setItem("user", JSON.stringify(res.user));
-            }
+            if (res.user) notifyLoginSuccess();
             setStatus("success");
             router.replace(getDashboardRedirectForRole(res.user.platformRole));
           })
@@ -62,7 +54,7 @@ function AuthCallbackContent() {
     }
 
     queueMicrotask(() => setStatus("error"));
-    toast.error("Missing token");
+    toast.error("Missing callback data");
   }, [searchParams, router]);
 
   if (status === "loading") {

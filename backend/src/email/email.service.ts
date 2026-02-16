@@ -11,10 +11,7 @@ export class EmailService {
   }
 
   /** Send invite link for org invitation (Admin invites User). */
-  async sendInviteLink(_to: string, inviteLink: string): Promise<boolean> {
-    if (process.env.NODE_ENV === 'development') {
-      console.log('[email] Invite link for', _to, ':', inviteLink);
-    }
+  async sendInviteLink(_to: string, _inviteLink: string): Promise<boolean> {
     return true;
   }
 }

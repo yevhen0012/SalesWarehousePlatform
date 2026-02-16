@@ -45,3 +45,5 @@ export const env = {
   ringcentralCallbackUrl: (raw.ringcentralCallbackUrl || '').trim().replace(/\/+$/, '') || '',
   deepgramApiKey: (raw.deepgramApiKey || '').trim(),
 };
+
+export const AUTH_COOKIE_NAME = 'session';
