@@ -228,15 +228,42 @@ export class AuthController {
       return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_invalid_state`);
     }
     try {
-      const platform = this.ringCentral.getSDK().platform();
-      await platform.login({
+      // Direct token exchange (matches proven RingCentral OAuth flow)
+      const rcServer = env.ringcentralServer.replace(/\/$/, '');
+      const tokenUrl = `${rcServer}/restapi/oauth/token`;
+      const body = new URLSearchParams({
+        grant_type: 'authorization_code',
         code: code as string,
         redirect_uri: env.ringcentralCallbackUrl,
       });
-      const token = await platform.auth().data();
-      const accessToken = (token as { access_token?: string }).access_token;
-      const refreshToken = (token as { refresh_token?: string }).refresh_token;
-      const expiresIn = (token as { expires_in?: number }).expires_in ?? 3600;
+      const auth = Buffer.from(
+        `${env.ringcentralClientId}:${env.ringcentralClientSecret}`,
+      ).toString('base64');
+
+      const tokenResp = await fetch(tokenUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Authorization: `Basic ${auth}`,
+        },
+        body: body.toString(),
+      });
+      const tokenData = (await tokenResp.json()) as {
+        access_token?: string;
+        refresh_token?: string;
+        expires_in?: number;
+        error?: string;
+        error_description?: string;
+      };
+
+      if (!tokenResp.ok) {
+        const msg = tokenData.error_description ?? tokenData.error ?? tokenResp.statusText;
+        throw new Error(String(msg));
+      }
+
+      const accessToken = tokenData.access_token;
+      const refreshToken = tokenData.refresh_token;
+      const expiresIn = tokenData.expires_in ?? 3600;
       if (!accessToken || !refreshToken) {
         return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_no_tokens`);
       }
