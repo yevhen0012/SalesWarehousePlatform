@@ -11,6 +11,7 @@ import { WsModule } from './ws/ws.module';
 import { SettingsModule } from './settings/settings.module';
 import { EmailModule } from './email/email.module';
 import { IntegrationsModule } from './integrations/integrations.module';
+import { CallsModule } from './calls/calls.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { IntegrationsModule } from './integrations/integrations.module';
     WsModule,
     SettingsModule,
     IntegrationsModule,
+    CallsModule,
   ],
 })
 export class AppModule {}

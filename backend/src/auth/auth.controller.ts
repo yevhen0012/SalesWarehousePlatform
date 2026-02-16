@@ -253,8 +253,13 @@ export class AuthController {
       );
       return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?rc=connected`);
     } catch (e) {
-      console.error('RingCentral OAuth error:', e);
-      return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_failed`);
+      const err = e as Error & { message?: string; error?: string };
+      console.error('RingCentral OAuth error:', err);
+      const errMsg = (err?.message ?? err?.error ?? 'unknown').replace(/[^a-zA-Z0-9-_]/g, '_').slice(0, 80);
+      const qs = env.nodeEnv === 'development' && errMsg
+        ? `error=ringcentral_failed&details=${encodeURIComponent(errMsg)}`
+        : 'error=ringcentral_failed';
+      return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?${qs}`);
     }
   }
 

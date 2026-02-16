@@ -330,6 +330,53 @@ export const api = {
       auth: true,
     });
   },
+
+  /** Start a call (creates Call record). */
+  async startCall(ringcentralCallId?: string): Promise<{ id: string }> {
+    return request<{ id: string }>("/calls/start", {
+      method: "POST",
+      body: JSON.stringify({ ringcentralCallId: ringcentralCallId ?? undefined }),
+      auth: true,
+    });
+  },
+
+  /** End a call (updates duration, compliance score, and optionally saves transcript). */
+  async endCall(
+    callId: string,
+    duration?: number,
+    complianceScore?: number,
+    transcripts?: Array<{ speaker: string; text: string; timestamp: number }>
+  ): Promise<{ id: string }> {
+    return request<{ id: string }>(`/calls/${callId}/end`, {
+      method: "POST",
+      body: JSON.stringify({ duration, complianceScore, transcripts }),
+      auth: true,
+    });
+  },
+
+  /** List calls for current user. */
+  async getCalls(limit?: number): Promise<CallWithTranscripts[]> {
+    const url = limit ? `/calls?limit=${limit}` : "/calls";
+    return request<CallWithTranscripts[]>(url, { auth: true });
+  },
+
+  /** Get single call with transcripts. */
+  async getCall(callId: string): Promise<CallWithTranscripts> {
+    return request<CallWithTranscripts>(`/calls/${callId}`, { auth: true });
+  },
+};
+
+export type CallWithTranscripts = {
+  id: string;
+  userId: string;
+  organizationId: string | null;
+  ringcentralCallId: string | null;
+  status: string;
+  startedAt: string;
+  endedAt: string | null;
+  duration: number | null;
+  complianceScore: number | null;
+  transcripts: { id: string; speaker: string; text: string; timestamp: string }[];
 };
 
 export type SettingsResponse = {
