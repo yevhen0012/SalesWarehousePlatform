@@ -6,8 +6,7 @@ import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 import { AuthCard } from "@/components/ui/AuthCard";
 import { Button } from "@/components/ui/Button";
-import { api, type ApiError } from "@/lib/api";
-import { getDashboardRedirectForRole } from "@/lib/roles";
+import { api, notifyLoginSuccess, type ApiError } from "@/lib/api";
 
 const CODE_LENGTH = 8;
 
@@ -65,12 +64,9 @@ function VerifyEmailContent() {
     setError(null);
     try {
       const res = await api.verifyEmail(email, codeString);
-      if (res.token && res.user) {
-        if (typeof window !== "undefined") {
-          localStorage.setItem("token", res.token);
-          localStorage.setItem("user", JSON.stringify(res.user));
-        }
-        router.replace(getDashboardRedirectForRole(res.user.platformRole));
+      if (res.user) {
+        notifyLoginSuccess();
+        router.replace("/access-requested");
         return;
       }
     } catch (err) {

@@ -12,15 +12,9 @@ export default function AccessRequestedPage() {
   const { user, loading, refetch } = useUser();
   const [refetchDone, setRefetchDone] = useState(false);
 
-  // Refetch on mount so we pick up the token just set by verify-email (UserProvider may have loaded before token existed)
+  // Refetch on mount so we pick up the session (cookie set by verify-email)
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const token = localStorage.getItem("token");
-    if (token) {
-      refetch().finally(() => setRefetchDone(true));
-    } else {
-      setRefetchDone(true);
-    }
+    refetch().finally(() => setRefetchDone(true));
   }, [refetch]);
 
   useEffect(() => {
@@ -29,7 +23,7 @@ export default function AccessRequestedPage() {
   }, [user, loading, refetchDone, router]);
 
   if (loading || !user) {
-    const waitingForRefetch = typeof window !== "undefined" && localStorage.getItem("token") && !refetchDone;
+    const waitingForRefetch = !refetchDone;
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F8F9FB]">
         <div className="flex flex-col items-center gap-3 text-zinc-500">

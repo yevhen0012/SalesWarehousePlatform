@@ -11,17 +11,25 @@ import { Separator } from "@/components/ui/Separator";
 import { SwpLogo } from "@/components/auth/SwpLogo";
 import { validateEmail, validatePassword } from "@/lib/validation";
 import { getDashboardRedirectForRole } from "@/lib/roles";
-import { api, API_URL, type ApiError } from "@/lib/api";
+import { api, API_URL, notifyLoginSuccess, type ApiError } from "@/lib/api";
+import { useUser } from "@/contexts/UserContext";
 
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { user, loading: authLoading } = useUser();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const submittingRef = useRef(false);
+
+  useEffect(() => {
+    if (!authLoading && user) {
+      router.replace(getDashboardRedirectForRole(user.platformRole));
+    }
+  }, [user, authLoading, router]);
 
   useEffect(() => {
     const errorFromUrl = searchParams.get("error");
@@ -48,12 +56,8 @@ function LoginContent() {
     setFormError(null);
     try {
       const res = await api.login(email, password);
-      const token = (res as { token?: string; access_token?: string }).token ?? (res as { access_token?: string }).access_token;
-      if (token && res.user) {
-        if (typeof window !== "undefined") {
-          localStorage.setItem("token", token);
-          localStorage.setItem("user", JSON.stringify(res.user));
-        }
+      if (res.user) {
+        notifyLoginSuccess();
         router.push(getDashboardRedirectForRole(res.user.platformRole));
         return;
       }
@@ -75,6 +79,19 @@ function LoginContent() {
   }
 
   const googleAuthUrl = `${API_URL}/auth/google`;
+
+  if (authLoading || user) {
+    return (
+      <AuthCard>
+        <div className="flex flex-col gap-6 text-center">
+          <SwpLogo />
+          <div className="py-8 text-sm text-gray-500">
+            {user ? "Redirecting…" : "Loading…"}
+          </div>
+        </div>
+      </AuthCard>
+    );
+  }
 
   return (
     <AuthCard>

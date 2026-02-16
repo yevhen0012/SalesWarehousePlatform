@@ -87,8 +87,8 @@ export class TranscriptionService implements OnModuleDestroy {
       }
     });
 
-    live.on(LiveTranscriptionEvents.Error, (err) => {
-      console.error('[TranscriptionService] Deepgram error:', err);
+    live.on(LiveTranscriptionEvents.Error, () => {
+      // Deepgram error — ignore or handle silently
     });
 
     live.on(LiveTranscriptionEvents.Close, () => {

@@ -27,9 +27,7 @@ const prisma = new PrismaClient();
 
 prisma
   .$connect()
-  .then(() => {
-    console.log('Database reachable at', host);
-    return prisma.$disconnect();
+  .then(() => prisma.$disconnect())
   })
   .then(() => process.exit(0))
   .catch((e) => {

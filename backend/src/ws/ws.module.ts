@@ -8,5 +8,6 @@ import { WsGateway } from './ws.gateway';
 @Module({
   imports: [AuthModule, PrismaModule, CallsModule, TranscriptionModule],
   providers: [WsGateway],
+  exports: [WsGateway],
 })
 export class WsModule {}

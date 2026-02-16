@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useWebSocket } from "@/lib/websocket";
-import { api, getToken } from "@/lib/api";
+import { api } from "@/lib/api";
 import {
   Phone,
   PhoneOff,
@@ -109,7 +109,7 @@ export function DemoDialerContent({ callState }: Props) {
 
   const [wsToken, setWsToken] = useState<string | null>(null);
   useEffect(() => {
-    getToken().then(setWsToken);
+    api.getWsToken().then((r) => setWsToken(r.token)).catch(() => setWsToken(null));
   }, []);
 
   const handleWsMessage = useCallback((data: unknown) => {
@@ -133,12 +133,10 @@ export function DemoDialerContent({ callState }: Props) {
       .getRingCentralStatus()
       .then((res) => {
         const connected = res?.connected === true;
-        console.log("[RC] fetchRcStatus — API response", { connected, raw: res });
         setRcConnected(connected);
         return connected;
       })
-      .catch((err) => {
-        console.log("[RC] fetchRcStatus — error", err);
+      .catch(() => {
         setRcConnected(false);
         return false;
       });
@@ -149,17 +147,13 @@ export function DemoDialerContent({ callState }: Props) {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const isOAuthCallback = params.get("rc") === "connected";
-    console.log("[RC] initial effect — searchParams", { rc: params.get("rc"), isOAuthCallback });
     if (isOAuthCallback) {
-      console.log("[RC] OAuth callback detected — setting connected=true, fetching status");
       setRcConnected(true);
       setRcConnecting(false);
       fetchRcStatus().finally(() => {
-        console.log("[RC] OAuth callback — clearing URL");
         router.replace(DIALER_BASE, { scroll: false });
       });
     } else {
-      console.log("[RC] initial effect — fetching status");
       fetchRcStatus();
     }
   }, [fetchRcStatus, router]);
@@ -167,24 +161,19 @@ export function DemoDialerContent({ callState }: Props) {
   // Poll status every 2s when not connected — catches late OAuth callback or stale UI
   useEffect(() => {
     if (rcConnected === true) return;
-    console.log("[RC] polling started — rcConnected:", rcConnected);
     const id = setInterval(() => fetchRcStatus(), 2000);
-    return () => {
-      console.log("[RC] polling stopped");
-      clearInterval(id);
+      return () => {
+        clearInterval(id);
     };
   }, [rcConnected, fetchRcStatus]);
 
   const handleConnectRingCentral = async () => {
-    console.log("[RC] handleConnectRingCentral — user clicked Connect");
     setRcConnecting(true);
     try {
       const { url } = await api.getRingCentralInitUrl();
-      console.log("[RC] handleConnectRingCentral — got init URL, redirecting");
       window.location.href = url;
-    } catch (e) {
+    } catch {
       setRcConnecting(false);
-      console.error("[RC] handleConnectRingCentral — failed", e);
     }
   };
 
@@ -239,8 +228,7 @@ export function DemoDialerContent({ callState }: Props) {
       const { id } = await api.startCall();
       setCallId(id);
       router.push(`${DIALER_BASE}/call?callId=${id}`);
-    } catch (e) {
-      console.error("Failed to start call:", e);
+    } catch {
     } finally {
       setCallStarting(false);
     }
@@ -254,8 +242,8 @@ export function DemoDialerContent({ callState }: Props) {
       try {
         const complianceScore = Math.round((satisfiedRules.length / COMPLIANCE_RULE_IDS.length) * 100);
         await api.endCall(id, callSeconds, complianceScore, transcripts);
-      } catch (e) {
-        console.error("Failed to end call:", e);
+      } catch {
+        // Ignore end call errors
       }
     }
     setCallNotes(
