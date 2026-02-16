@@ -16,6 +16,7 @@ const raw = {
   ringcentralClientSecret: process.env.RINGCENTRAL_CLIENT_SECRET ?? '',
   ringcentralServer: process.env.RINGCENTRAL_SERVER ?? 'https://platform.ringcentral.com',
   ringcentralCallbackUrl: process.env.RINGCENTRAL_CALLBACK_URL ?? '',
+  deepgramApiKey: process.env.DEEPGRAM_API_KEY ?? '',
 };
 
 export const env = {
@@ -42,4 +43,5 @@ export const env = {
   ringcentralClientSecret: raw.ringcentralClientSecret,
   ringcentralServer: raw.ringcentralServer,
   ringcentralCallbackUrl: (raw.ringcentralCallbackUrl || '').trim().replace(/\/+$/, '') || '',
+  deepgramApiKey: (raw.deepgramApiKey || '').trim(),
 };
