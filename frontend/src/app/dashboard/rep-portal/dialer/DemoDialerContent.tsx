@@ -129,33 +129,62 @@ export function DemoDialerContent({ callState }: Props) {
   });
 
   const fetchRcStatus = useCallback(() => {
-    api
+    return api
       .getRingCentralStatus()
-      .then(({ connected }) => setRcConnected(connected))
-      .catch(() => setRcConnected(false));
+      .then((res) => {
+        const connected = res?.connected === true;
+        console.log("[RC] fetchRcStatus — API response", { connected, raw: res });
+        setRcConnected(connected);
+        return connected;
+      })
+      .catch((err) => {
+        console.log("[RC] fetchRcStatus — error", err);
+        setRcConnected(false);
+        return false;
+      });
   }, []);
 
+  // Handle OAuth callback and initial status — use window.location for redirect (reliable on full-page load)
   useEffect(() => {
-    fetchRcStatus();
-  }, [fetchRcStatus]);
-
-  // Handle OAuth callback: ?rc=connected — refetch status and clear param
-  useEffect(() => {
-    if (searchParams.get("rc") === "connected") {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const isOAuthCallback = params.get("rc") === "connected";
+    console.log("[RC] initial effect — searchParams", { rc: params.get("rc"), isOAuthCallback });
+    if (isOAuthCallback) {
+      console.log("[RC] OAuth callback detected — setting connected=true, fetching status");
+      setRcConnected(true);
+      setRcConnecting(false);
+      fetchRcStatus().finally(() => {
+        console.log("[RC] OAuth callback — clearing URL");
+        router.replace(DIALER_BASE, { scroll: false });
+      });
+    } else {
+      console.log("[RC] initial effect — fetching status");
       fetchRcStatus();
-      router.replace(DIALER_BASE, { scroll: false });
     }
-  }, [searchParams.get("rc"), fetchRcStatus, router]);
+  }, [fetchRcStatus, router]);
+
+  // Poll status every 2s when not connected — catches late OAuth callback or stale UI
+  useEffect(() => {
+    if (rcConnected === true) return;
+    console.log("[RC] polling started — rcConnected:", rcConnected);
+    const id = setInterval(() => fetchRcStatus(), 2000);
+    return () => {
+      console.log("[RC] polling stopped");
+      clearInterval(id);
+    };
+  }, [rcConnected, fetchRcStatus]);
 
   const handleConnectRingCentral = async () => {
+    console.log("[RC] handleConnectRingCentral — user clicked Connect");
     setRcConnecting(true);
     try {
-      // Redirect to backend → backend redirects to RingCentral (never expose client secret)
       const { url } = await api.getRingCentralInitUrl();
+      console.log("[RC] handleConnectRingCentral — got init URL, redirecting");
       window.location.href = url;
     } catch (e) {
       setRcConnecting(false);
-      console.error("RingCentral connect failed:", e);
+      console.error("[RC] handleConnectRingCentral — failed", e);
     }
   };
 

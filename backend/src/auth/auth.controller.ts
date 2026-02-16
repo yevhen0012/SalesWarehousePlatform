@@ -191,6 +191,7 @@ export class AuthController {
   @Post('ringcentral')
   @UseGuards(JwtAuthGuard)
   ringcentralInit(@CurrentUser() user: JWTPayload, @Res() res: Response) {
+    console.log('[RC] POST /auth/ringcentral — init auth URL for user', user?.sub);
     if (!this.ringCentral.isConfigured()) {
       const missing = this.ringCentral.getMissingEnv();
       const message =
@@ -203,6 +204,7 @@ export class AuthController {
       throw new UnauthorizedException('Authentication required');
     }
     const { authUrl } = this.authService.getRingCentralAuthUrl(user.sub);
+    console.log('[RC] POST /auth/ringcentral — returning authUrl');
     return res.json({ authUrl });
   }
 
@@ -212,7 +214,9 @@ export class AuthController {
     @Res() res: Response,
   ) {
     const { code, state } = req.query;
+    console.log('[RC] GET /auth/ringcentral/callback — received', { hasCode: !!code, hasState: !!state });
     if (!code || !state) {
+      console.log('[RC] callback — missing code or state, redirecting to error');
       return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_missing_code`);
     }
     let userId: string;
@@ -224,51 +228,28 @@ export class AuthController {
         return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_invalid_state`);
       }
       userId = decoded.userId;
+      console.log('[RC] callback — state verified, userId:', userId);
     } catch {
+      console.log('[RC] callback — invalid state JWT');
       return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_invalid_state`);
     }
     try {
-      // Direct token exchange (matches proven RingCentral OAuth flow)
-      const rcServer = env.ringcentralServer.replace(/\/$/, '');
-      const tokenUrl = `${rcServer}/restapi/oauth/token`;
-      const body = new URLSearchParams({
-        grant_type: 'authorization_code',
+      console.log('[RC] callback — exchanging code for token via SDK');
+      const platform = this.ringCentral.getSDK().platform();
+      await platform.login({
         code: code as string,
         redirect_uri: env.ringcentralCallbackUrl,
       });
-      const auth = Buffer.from(
-        `${env.ringcentralClientId}:${env.ringcentralClientSecret}`,
-      ).toString('base64');
-
-      const tokenResp = await fetch(tokenUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          Authorization: `Basic ${auth}`,
-        },
-        body: body.toString(),
-      });
-      const tokenData = (await tokenResp.json()) as {
-        access_token?: string;
-        refresh_token?: string;
-        expires_in?: number;
-        error?: string;
-        error_description?: string;
-      };
-
-      if (!tokenResp.ok) {
-        const msg = tokenData.error_description ?? tokenData.error ?? tokenResp.statusText;
-        throw new Error(String(msg));
-      }
-
-      const accessToken = tokenData.access_token;
-      const refreshToken = tokenData.refresh_token;
-      const expiresIn = tokenData.expires_in ?? 3600;
+      const token = await platform.auth().data();
+      const accessToken = (token as { access_token?: string }).access_token;
+      const refreshToken = (token as { refresh_token?: string }).refresh_token;
+      const expiresIn = (token as { expires_in?: number }).expires_in ?? 3600;
       if (!accessToken || !refreshToken) {
         return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_no_tokens`);
       }
       const expiresAt = new Date(Date.now() + expiresIn * 1000).toISOString();
-      await this.supabase.getClient().from('ringcentral_tokens').upsert(
+      console.log('[RC] [Supabase] upsert ringcentral_tokens for userId:', userId);
+      const { data: upsertData, error: upsertError } = await this.supabase.getClient().from('ringcentral_tokens').upsert(
         {
           user_id: userId,
           access_token: accessToken,
@@ -278,6 +259,11 @@ export class AuthController {
         },
         { onConflict: 'user_id' },
       );
+      if (upsertError) {
+        console.error('[RC] [Supabase] upsert ringcentral_tokens failed:', upsertError.message, upsertError.code);
+      } else {
+        console.log('[RC] [Supabase] upsert ringcentral_tokens ok:', upsertData ? 'saved' : 'no data returned');
+      }
       return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?rc=connected`);
     } catch (e) {
       const err = e as Error & { message?: string; error?: string };
@@ -310,20 +296,34 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   async ringcentralStatus(@CurrentUser() user: JWTPayload) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
-    const { data } = await this.supabase
+    console.log('[RC] [Supabase] select ringcentral_tokens (id,expires_at) userId:', user.sub);
+    const { data, error } = await this.supabase
       .getClient()
       .from('ringcentral_tokens')
       .select('id, expires_at')
       .eq('user_id', user.sub)
       .single();
-    return { connected: !!data, expiresAt: data?.expires_at ?? null };
+    if (error) {
+      console.error('[RC] [Supabase] select ringcentral_tokens failed:', error.message, error.code);
+    } else {
+      console.log('[RC] [Supabase] select ringcentral_tokens result:', data ? 'found' : 'not found');
+    }
+    const connected = !!data;
+    console.log('[RC] GET /auth/ringcentral/status — userId:', user.sub, 'connected:', connected);
+    return { connected, expiresAt: data?.expires_at ?? null };
   }
 
   @Delete('ringcentral')
   @UseGuards(JwtAuthGuard)
   async ringcentralDisconnect(@CurrentUser() user: JWTPayload) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
-    await this.supabase.getClient().from('ringcentral_tokens').delete().eq('user_id', user.sub);
+    console.log('[RC] [Supabase] delete ringcentral_tokens userId:', user.sub);
+    const { error } = await this.supabase.getClient().from('ringcentral_tokens').delete().eq('user_id', user.sub);
+    if (error) {
+      console.error('[RC] [Supabase] delete ringcentral_tokens failed:', error.message, error.code);
+    } else {
+      console.log('[RC] [Supabase] delete ringcentral_tokens ok');
+    }
     return { ok: true, message: 'RingCentral disconnected' };
   }
 }

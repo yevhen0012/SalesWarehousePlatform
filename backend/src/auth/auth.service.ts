@@ -559,6 +559,7 @@ export class AuthService {
   }
 
   getRingCentralAuthUrl(userId: string): { authUrl: string } {
+    console.log('[RC] getRingCentralAuthUrl — building auth URL for userId:', userId);
     const state = this.jwtService.sign(
       { userId, nonce: crypto.randomBytes(16).toString('hex') },
       { secret: env.sessionSecret, expiresIn: '10m' },
@@ -574,6 +575,7 @@ export class AuthService {
    * State JWT is short-lived and contains userId.
    */
   getRingCentralInitUrl(userId: string): { url: string } {
+    console.log('[RC] getRingCentralInitUrl — building init URL for userId:', userId);
     const initState = this.jwtService.sign(
       { userId, purpose: 'rc_init', nonce: crypto.randomBytes(16).toString('hex') },
       { secret: env.sessionSecret, expiresIn: '5m' },

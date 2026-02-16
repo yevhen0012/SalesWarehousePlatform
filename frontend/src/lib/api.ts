@@ -266,19 +266,27 @@ export const api = {
    * Backend then redirects to RingCentral OAuth.
    */
   async getRingCentralInitUrl(): Promise<{ url: string }> {
-    return request<{ url: string }>("/integrations/ringcentral/init", { auth: true });
+    console.log("[RC] api.getRingCentralInitUrl — calling GET /integrations/ringcentral/init");
+    const res = await request<{ url: string }>("/integrations/ringcentral/init", { auth: true });
+    console.log("[RC] api.getRingCentralInitUrl — got url");
+    return res;
   },
 
   /** Check if RingCentral is connected (requires auth). */
   async getRingCentralStatus(): Promise<{ connected: boolean; expiresAt?: string | null }> {
+    console.log("[RC] api.getRingCentralStatus — calling status endpoint");
     try {
-      return await request<{ connected: boolean; expiresAt?: string | null }>(
+      const res = await request<{ connected: boolean; expiresAt?: string | null }>(
         "/integrations/ringcentral/status",
         { auth: true }
       );
-    } catch {
-      // Fallback for backends without integrations module
-      return request<{ connected: boolean }>("/auth/ringcentral/status", { auth: true });
+      console.log("[RC] api.getRingCentralStatus — response", res);
+      return res;
+    } catch (err) {
+      console.log("[RC] api.getRingCentralStatus — integrations failed, trying auth fallback", err);
+      const res = await request<{ connected: boolean }>("/auth/ringcentral/status", { auth: true });
+      console.log("[RC] api.getRingCentralStatus — auth fallback response", res);
+      return res;
     }
   },
 
