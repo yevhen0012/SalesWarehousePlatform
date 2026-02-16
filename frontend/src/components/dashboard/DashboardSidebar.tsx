@@ -295,13 +295,24 @@ export function DashboardSidebar({ mobileOpen = false, onMobileClose }: Dashboar
                     className={cn(
                       "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                       collapsed && "md:justify-center md:px-2",
-                      isActive
-                        ? "bg-zinc-800 text-zinc-100"
-                        : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                      item.label === "Rep Portal"
+                        ? isActive
+                          ? "bg-zinc-800 text-zinc-100"
+                          : "bg-violet-600 text-white hover:bg-violet-500"
+                        : isActive
+                          ? "bg-zinc-800 text-zinc-100"
+                          : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
                     )}
                     title={collapsed ? item.label : undefined}
                   >
-                    <item.icon className="h-5 w-5 shrink-0" />
+                    {item.label === "Rep Portal" ? (
+                      <>
+                        <item.icon className="h-5 w-5 shrink-0" />
+                        <span className="text-base leading-none" aria-hidden>🎯</span>
+                      </>
+                    ) : (
+                      <item.icon className="h-5 w-5 shrink-0" />
+                    )}
                     {!collapsed && item.label}
                   </Link>
                 )}

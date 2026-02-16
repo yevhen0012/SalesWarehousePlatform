@@ -139,3 +139,34 @@ model OrgQualitySettings {
   org                   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   @@map("org_quality_settings")
 }
+
+model Call {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id")
+  organizationId   String?   @map("organization_id") @db.Uuid
+  ringcentralCallId String?  @map("ringcentral_call_id")
+  status           String    @default("active") // active, completed
+  startedAt        DateTime  @default(now()) @map("started_at")
+  endedAt          DateTime? @map("ended_at")
+  duration         Int?      // seconds
+  complianceScore  Int?      @map("compliance_score") // 0-100
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  transcripts      Transcript[]
+  @@index([userId])
+  @@index([organizationId])
+  @@index([ringcentralCallId])
+  @@map("calls")
+}
+
+model Transcript {
+  id        String   @id @default(uuid()) @db.Uuid
+  callId    String   @map("call_id") @db.Uuid
+  speaker   String   // rep, customer
+  text      String   @db.Text
+  timestamp DateTime @default(now()) @map("timestamp")
+  createdAt DateTime @default(now()) @map("created_at")
+  call      Call     @relation(fields: [callId], references: [id], onDelete: Cascade)
+  @@index([callId])
+  @@map("transcripts")
+}

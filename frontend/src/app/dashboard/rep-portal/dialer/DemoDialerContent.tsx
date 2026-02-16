@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
+import { useWebSocket } from "@/lib/websocket";
+import { api, getToken } from "@/lib/api";
 import {
   Phone,
   PhoneOff,
@@ -22,7 +24,6 @@ import {
   Link2Off,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { api } from "@/lib/api";
 
 /** URL structure:
  *  /dashboard/rep-portal           = first screen (Rep Portal home)
@@ -40,11 +41,12 @@ const DIALER_SCENARIOS = [
   { id: "hostile", label: "Hostile Customer" },
 ];
 
-const COMPLIANCE_ITEMS = [
-  "Introduced yourself and company",
-  "Stated purpose of call",
-  "Asked for consent to continue",
-  "Disclosed recording (if applicable)",
+const COMPLIANCE_RULE_IDS = ["introduced_company", "stated_purpose", "asked_consent", "recording_disclosure"] as const;
+const COMPLIANCE_ITEMS: { id: (typeof COMPLIANCE_RULE_IDS)[number]; label: string }[] = [
+  { id: "introduced_company", label: "Introduced yourself and company" },
+  { id: "stated_purpose", label: "Stated purpose of call" },
+  { id: "asked_consent", label: "Asked for consent to continue" },
+  { id: "recording_disclosure", label: "Disclosed recording (if applicable)" },
 ];
 
 const QUICK_RESPONSES = ["Opening greeting", "Handle objection", "Close"];
@@ -62,10 +64,12 @@ const AI_COACH_PROMPTS = [
   "Ask an open-ended discovery question to understand their current situation",
 ];
 
-const SAMPLE_TRANSCRIPT = {
-  label: "Customer",
-  text: "Who is this? How did you get my number? I'm really busy right now...",
-};
+const DEMO_TRANSCRIPT_PHRASES = [
+  { speaker: "rep" as const, text: "Hi, this is John from Acme Solutions. Is now a good time to talk?" },
+  { speaker: "customer" as const, text: "Who is this? How did you get my number? I'm really busy right now..." },
+  { speaker: "rep" as const, text: "I'm calling about a solution that could help streamline your operations." },
+  { speaker: "rep" as const, text: "This call is being recorded for quality assurance." },
+];
 
 const CALL_OUTCOMES = ["Connected - Interested", "Connected - Not interested", "No answer", "Wrong number", "Callback scheduled", "Other"];
 
@@ -81,21 +85,48 @@ export type CallState = "ready" | "in_progress" | "ended";
 
 type Props = { callState: CallState };
 
+type TranscriptEntry = { speaker: "rep" | "customer"; text: string; timestamp: number };
+
 export function DemoDialerContent({ callState }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [scenario, setScenario] = useState("outbound");
-  const [compliance, setCompliance] = useState<Record<number, boolean>>({ 0: false, 1: false, 2: false, 3: false });
+  const [satisfiedRules, setSatisfiedRules] = useState<string[]>([]);
+  const [transcripts, setTranscripts] = useState<TranscriptEntry[]>([]);
   const [muted, setMuted] = useState(false);
   const [onHold, setOnHold] = useState(false);
   const [callSeconds, setCallSeconds] = useState(0);
   const [callOutcome, setCallOutcome] = useState("");
   const [callNotes, setCallNotes] = useState("");
+  const [callId, setCallId] = useState<string | null>(null);
+  const [callStarting, setCallStarting] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const transcriptEndRef = useRef<HTMLDivElement>(null);
 
   /** RingCentral: required to make calls. User-specific OAuth. */
   const [rcConnected, setRcConnected] = useState<boolean | null>(null);
   const [rcConnecting, setRcConnecting] = useState(false);
+
+  const [wsToken, setWsToken] = useState<string | null>(null);
+  useEffect(() => {
+    getToken().then(setWsToken);
+  }, []);
+
+  const handleWsMessage = useCallback((data: unknown) => {
+    const msg = data as { type?: string; speaker?: string; text?: string; timestamp?: number; satisfiedRules?: string[] };
+    if (msg.type === "transcript" && msg.text) {
+      setTranscripts((prev) => [...prev, { speaker: (msg.speaker as "rep" | "customer") ?? "customer", text: msg.text!, timestamp: msg.timestamp ?? Math.floor(Date.now() / 1000) }]);
+    }
+    if (msg.type === "compliance" && msg.satisfiedRules) {
+      setSatisfiedRules(msg.satisfiedRules);
+    }
+  }, []);
+
+  const { send } = useWebSocket({
+    token: wsToken,
+    path: "ws",
+    onMessage: handleWsMessage,
+  });
 
   const fetchRcStatus = useCallback(() => {
     api
@@ -128,17 +159,23 @@ export function DemoDialerContent({ callState }: Props) {
     }
   };
 
-  const rcError = searchParams.get("error")?.startsWith("ringcentral")
-    ? searchParams.get("error")?.replace("ringcentral_", "").replace(/_/g, " ")
+  const rcErrorParam = searchParams.get("error");
+  const rcErrorDetails = searchParams.get("details");
+  const rcError = rcErrorParam?.startsWith("ringcentral")
+    ? rcErrorParam.replace("ringcentral_", "").replace(/_/g, " ") + (rcErrorDetails ? `: ${rcErrorDetails}` : "")
     : null;
+
+  const currentCallId = searchParams.get("callId") ?? callId;
 
   useEffect(() => {
     const handleReset = () => {
       router.replace(DIALER_BASE);
+      setCallId(null);
       setCallSeconds(0);
       setCallOutcome("");
       setCallNotes("");
-      setCompliance({ 0: false, 1: false, 2: false, 3: false });
+      setSatisfiedRules([]);
+      setTranscripts([]);
       requestAnimationFrame(() => document.querySelector("main")?.scrollTo({ top: 0, behavior: "auto" }));
     };
     window.addEventListener("dialer-reset-to-first", handleReset);
@@ -146,10 +183,13 @@ export function DemoDialerContent({ callState }: Props) {
   }, [router]);
 
   useEffect(() => {
-    if (callState === "ready" && searchParams.get("start") === "1") {
-      router.replace(`${DIALER_BASE}/call`);
+    if (callState === "in_progress" && currentCallId && send) {
+      send({ event: "join-call", data: { callId: currentCallId } });
+      return () => {
+        send({ event: "leave-call", data: {} });
+      };
     }
-  }, [callState, searchParams, router]);
+  }, [callState, currentCallId, send]);
 
   useEffect(() => {
     if (callState === "in_progress") {
@@ -160,26 +200,57 @@ export function DemoDialerContent({ callState }: Props) {
     }
   }, [callState]);
 
-  const goToCall = () => router.push(`${DIALER_BASE}/call`);
-  const endCall = () => {
+  useEffect(() => {
+    transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [transcripts]);
+
+  const goToCall = async () => {
+    setCallStarting(true);
+    try {
+      const { id } = await api.startCall();
+      setCallId(id);
+      router.push(`${DIALER_BASE}/call?callId=${id}`);
+    } catch (e) {
+      console.error("Failed to start call:", e);
+    } finally {
+      setCallStarting(false);
+    }
+  };
+
+  const endCall = async () => {
     if (timerRef.current) clearInterval(timerRef.current);
+    const id = currentCallId;
+    if (id && send) {
+      send({ event: "end-call", data: { callId: id } });
+      try {
+        const complianceScore = Math.round((satisfiedRules.length / COMPLIANCE_RULE_IDS.length) * 100);
+        await api.endCall(id, callSeconds, complianceScore, transcripts);
+      } catch (e) {
+        console.error("Failed to end call:", e);
+      }
+    }
     setCallNotes(
-      "The customer was initially confused and frustrated, questioning the identity of the caller and expressing that they were busy. The interaction did not progress beyond the customer's inquiries and discomfort about receiving the call."
+      "The customer was initially confused and frustrated, questioning the identity of the caller and expressing that they were busy."
     );
-    router.push(`${DIALER_BASE}/ended`);
+    router.push(id ? `${DIALER_BASE}/ended?callId=${id}` : `${DIALER_BASE}/ended`);
   };
 
   const resetToDialer = () => {
     router.replace(DIALER_BASE);
+    setCallId(null);
     setCallSeconds(0);
     setCallOutcome("");
     setCallNotes("");
-    setCompliance({ 0: false, 1: false, 2: false, 3: false });
+    setSatisfiedRules([]);
+    setTranscripts([]);
     requestAnimationFrame(() => document.querySelector("main")?.scrollTo({ top: 0, behavior: "auto" }));
   };
 
-  const toggleCompliance = (index: number) => {
-    setCompliance((prev) => ({ ...prev, [index]: !prev[index] }));
+  const simulateTranscript = () => {
+    if (!currentCallId || !send) return;
+    const idx = transcripts.length % DEMO_TRANSCRIPT_PHRASES.length;
+    const phrase = DEMO_TRANSCRIPT_PHRASES[idx];
+    send({ event: "simulate-transcript", data: { callId: currentCallId, speaker: phrase.speaker, text: phrase.text } });
   };
 
   const isActive = callState === "in_progress";
@@ -233,9 +304,16 @@ export function DemoDialerContent({ callState }: Props) {
               )}
             </div>
             {rcError && (
-              <p className="text-xs text-red-600" role="alert">
-                Connection failed: {rcError}
-              </p>
+              <div className="max-w-xs text-left">
+                <p className="text-xs text-red-600" role="alert">
+                  Connection failed: {rcError}
+                </p>
+                <p className="mt-1 text-xs text-gray-500">
+                  Common fix: In RingCentral Developer Portal, ensure Redirect URI exactly matches{" "}
+                  <code className="rounded bg-gray-100 px-1">RINGCENTRAL_CALLBACK_URL</code> in backend .env (e.g.{" "}
+                  <code className="rounded bg-gray-100 px-1">http://localhost:3001/auth/ringcentral/callback</code>).
+                </p>
+              </div>
             )}
           </div>
         </div>
@@ -303,8 +381,9 @@ export function DemoDialerContent({ callState }: Props) {
                     className="w-full bg-emerald-600 text-white hover:bg-emerald-700 focus-visible:ring-emerald-500"
                     leftIcon={<Phone className="h-5 w-5" />}
                     onClick={goToCall}
+                    disabled={callStarting}
                   >
-                    Start Call
+                    {callStarting ? "Starting…" : "Start Call"}
                   </Button>
                 </>
               )}
@@ -334,6 +413,13 @@ export function DemoDialerContent({ callState }: Props) {
                   >
                     End Call
                   </Button>
+                  <button
+                    type="button"
+                    onClick={simulateTranscript}
+                    className="w-full rounded-lg border border-dashed border-gray-300 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50"
+                  >
+                    Simulate transcript phrase
+                  </button>
                   <div className="w-full pt-2">
                     <h3 className="mb-2 text-sm font-semibold text-gray-900">Quick Responses</h3>
                     <div className="space-y-2">
@@ -370,11 +456,22 @@ export function DemoDialerContent({ callState }: Props) {
                 </span>
                 <h2 className="text-base font-semibold text-gray-900">Live Transcript</h2>
               </div>
-              <div className="min-h-[140px] px-5 py-6">
+              <div className="max-h-48 min-h-[140px] overflow-y-auto px-5 py-6">
                 {(isActive || isEnded) ? (
-                  <div>
-                    <p className="text-sm font-semibold text-gray-900">{SAMPLE_TRANSCRIPT.label}</p>
-                    <p className="mt-1 text-sm text-gray-600">{SAMPLE_TRANSCRIPT.text}</p>
+                  <div className="space-y-3">
+                    {transcripts.length === 0 ? (
+                      <p className="text-sm text-gray-500">Transcript will appear here during the call</p>
+                    ) : (
+                      transcripts.map((t, i) => (
+                        <div key={i} className={t.speaker === "rep" ? "text-right" : "text-left"}>
+                          <span className="text-xs font-medium text-gray-500">{t.speaker === "rep" ? "Rep" : "Customer"}</span>
+                          <p className={`mt-0.5 text-sm ${t.speaker === "rep" ? "text-emerald-700 bg-emerald-50 rounded-lg px-3 py-2 inline-block" : "text-gray-700 bg-gray-100 rounded-lg px-3 py-2 inline-block"}`}>
+                            {t.text}
+                          </p>
+                        </div>
+                      ))
+                    )}
+                    <div ref={transcriptEndRef} />
                   </div>
                 ) : (
                   <p className="text-sm text-gray-500">Transcript will appear here during the call</p>
@@ -397,14 +494,28 @@ export function DemoDialerContent({ callState }: Props) {
                   <div className="space-y-4 px-5 py-6">
                     <div>
                       <p className="text-sm font-medium text-gray-700">Compliance Score</p>
-                      <p className="text-2xl font-bold text-gray-900">100%</p>
+                      <p className="text-2xl font-bold text-gray-900">{Math.round((satisfiedRules.length / COMPLIANCE_RULE_IDS.length) * 100)}%</p>
                       <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-gray-200">
-                        <div className="h-full w-full rounded-full bg-emerald-500" />
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{
+                            width: `${(satisfiedRules.length / COMPLIANCE_RULE_IDS.length) * 100}%`,
+                            backgroundColor: satisfiedRules.length === COMPLIANCE_RULE_IDS.length ? "rgb(16 185 129)" : satisfiedRules.length > 0 ? "rgb(234 179 8)" : "rgb(239 68 68)",
+                          }}
+                        />
                       </div>
                     </div>
-                    <div className="flex flex-col items-center gap-2 pt-2">
-                      <Check className="h-10 w-10 text-emerald-600" />
-                      <p className="text-sm font-medium text-gray-700">No compliance issues detected</p>
+                    <div className="flex flex-col gap-2 pt-2">
+                      {COMPLIANCE_ITEMS.map((item) => (
+                        <div key={item.id} className="flex items-center gap-2">
+                          {satisfiedRules.includes(item.id) ? (
+                            <Check className="h-5 w-5 shrink-0 text-emerald-600" />
+                          ) : (
+                            <span className="h-5 w-5 shrink-0 rounded-full border-2 border-gray-300" />
+                          )}
+                          <span className={`text-sm ${satisfiedRules.includes(item.id) ? "font-medium text-gray-900" : "text-gray-600"}`}>{item.label}</span>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </section>
@@ -477,20 +588,21 @@ export function DemoDialerContent({ callState }: Props) {
                   <ShieldCheck className="h-5 w-5" />
                 </span>
                 <h2 className="text-base font-semibold text-gray-900">Compliance</h2>
+                <span className="ml-auto text-sm font-medium text-gray-500">
+                  {Math.round((satisfiedRules.length / COMPLIANCE_RULE_IDS.length) * 100)}%
+                </span>
               </div>
               <ul className="space-y-3 px-5 py-6">
-                {COMPLIANCE_ITEMS.map((item, index) => (
-                  <li key={index} className="flex items-center gap-3">
-                    <input
-                      type="checkbox"
-                      id={`compliance-${index}`}
-                      checked={compliance[index] ?? false}
-                      onChange={() => toggleCompliance(index)}
-                      className="h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
-                    />
-                    <label htmlFor={`compliance-${index}`} className="text-sm font-medium text-gray-700">
-                      {item}
-                    </label>
+                {COMPLIANCE_ITEMS.map((item) => (
+                  <li key={item.id} className="flex items-center gap-3">
+                    {satisfiedRules.includes(item.id) ? (
+                      <Check className="h-5 w-5 shrink-0 text-emerald-600" />
+                    ) : (
+                      <span className="h-5 w-5 shrink-0 rounded-full border-2 border-gray-300" />
+                    )}
+                    <span className={`text-sm font-medium ${satisfiedRules.includes(item.id) ? "text-gray-900" : "text-gray-500"}`}>
+                      {item.label}
+                    </span>
                   </li>
                 ))}
               </ul>
