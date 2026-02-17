@@ -54,6 +54,8 @@ export class TranscriptionService implements OnModuleDestroy {
       smart_format: true,
       diarize: true,
       punctuate: true,
+      encoding: 'linear16',
+      sample_rate: 16000,
     });
 
     const state = { satisfiedRules: [] as string[], transcriptBuffer: [] as TranscriptChunk[] };

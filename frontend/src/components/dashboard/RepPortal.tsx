@@ -14,6 +14,7 @@ import {
   MessageSquare,
 } from "lucide-react";
 import { useWebSocket } from "@/lib/websocket";
+import { speakAndTranscribe } from "@/lib/speakAndTranscribe";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 
@@ -24,117 +25,124 @@ export type TranscriptEntry = {
   timestamp: number;
 };
 
-const DEFAULT_CHECKLIST = [
-  { id: "greeting", label: "Opened with approved greeting" },
-  { id: "intro", label: "Stated company name and purpose of call" },
-  { id: "disclosure", label: "Required disclosure read verbatim" },
-  { id: "objections", label: "Addressed objections per script" },
-  { id: "closing", label: "Closing statement given" },
-  { id: "consent", label: "Consent recorded (if applicable)" },
+const COMPLIANCE_ITEMS = [
+  { id: "introduced_company", label: "Introduced yourself and company" },
+  { id: "stated_purpose", label: "Stated purpose of call" },
+  { id: "asked_consent", label: "Asked for consent to continue" },
+  { id: "recording_disclosure", label: "Disclosed recording (if applicable)" },
 ];
 
-const MOCK_LINES: { speaker: "agent" | "customer"; text: string }[] = [
-  
+const DEMO_PHRASES = [
+  { speaker: "rep" as const, text: "Hi, this is John from Acme Solutions. Is now a good time to talk?" },
+  { speaker: "customer" as const, text: "Who is this? How did you get my number? I'm really busy right now..." },
+  { speaker: "rep" as const, text: "I'm calling about a solution that could help streamline your operations." },
+  { speaker: "rep" as const, text: "This call is being recorded for quality assurance." },
 ];
 
 export function RepPortal() {
   const [wsToken, setWsToken] = useState<string | null>(null);
+  const [callId, setCallId] = useState<string | null>(null);
+  const callIdRef = useRef<string | null>(null);
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
-  const [checklist, setChecklist] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(DEFAULT_CHECKLIST.map((c) => [c.id, false]))
-  );
+  const [satisfiedRules, setSatisfiedRules] = useState<string[]>([]);
   const [simulateRunning, setSimulateRunning] = useState(false);
+  const [simulateError, setSimulateError] = useState<string | null>(null);
   const simulateIndexRef = useRef(0);
   const transcriptEndRef = useRef<HTMLDivElement>(null);
+  const sendRef = useRef<(d: string | object) => void>(() => {});
 
   useEffect(() => {
     api.getWsToken().then((r) => setWsToken(r.token)).catch(() => setWsToken(null));
   }, []);
 
   const handleMessage = useCallback((data: unknown) => {
-    const msg = data as { type?: string; payload?: { speaker?: string; text?: string }; speaker?: string; text?: string };
-    const payload = msg?.payload ?? msg;
-    const speaker = (payload?.speaker === "agent" || payload?.speaker === "customer"
-      ? payload.speaker
-      : msg.type === "transcript"
-        ? (payload?.speaker as "agent" | "customer")
-        : null) as "agent" | "customer" | null;
-    const text = (payload?.text as string) ?? (msg?.text as string);
-    if (speaker && typeof text === "string" && text.trim()) {
+    const msg = (data as { type?: string; speaker?: string; text?: string; satisfiedRules?: string[] }) ?? {};
+    const text = typeof msg.text === "string" ? msg.text.trim() : "";
+    if (msg.type === "transcript" && text) {
+      const speaker: "agent" | "customer" = msg.speaker === "rep" ? "agent" : msg.speaker === "customer" ? "customer" : "customer";
       setTranscript((prev) => [
         ...prev,
-        {
-          id: `ws-${Date.now()}-${prev.length}`,
-          speaker,
-          text: text.trim(),
-          timestamp: Date.now(),
-        },
+        { id: `ws-${Date.now()}-${prev.length}`, speaker, text, timestamp: Date.now() },
       ]);
+    }
+    if (msg.type === "compliance" && Array.isArray(msg.satisfiedRules)) {
+      setSatisfiedRules(msg.satisfiedRules);
     }
   }, []);
 
-  const { status } = useWebSocket({
+  const { status, send } = useWebSocket({
     token: wsToken,
     onMessage: handleMessage,
     reconnect: true,
+    path: "ws",
   });
+  sendRef.current = send;
 
   useEffect(() => {
-    transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    transcriptEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [transcript]);
 
-  useEffect(() => {
-    if (!simulateRunning) return;
-    const id = setInterval(() => {
-      setTranscript((prev) => {
-        const i = simulateIndexRef.current;
-        if (i >= MOCK_LINES.length) {
-          setSimulateRunning(false);
-          simulateIndexRef.current = 0;
-          return prev;
-        }
-        const line = MOCK_LINES[i];
-        simulateIndexRef.current = i + 1;
-        return [
-          ...prev,
-          {
-            id: `sim-${Date.now()}-${i}`,
-            speaker: line.speaker,
-            text: line.text,
-            timestamp: Date.now(),
-          },
-        ];
-      });
-    }, 2200);
-    return () => clearInterval(id);
-  }, [simulateRunning]);
-
-  const toggleCheck = (id: string) => {
-    setChecklist((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
-  const completedCount = DEFAULT_CHECKLIST.filter((c) => checklist[c.id]).length;
-  const totalChecklist = DEFAULT_CHECKLIST.length;
-
-  const startSimulate = () => {
-    setTranscript((prev) => (prev.length === 0 ? prev : prev));
+  const startSimulate = useCallback(async () => {
+    setSimulateError(null);
+    let cid = callIdRef.current;
+    if (!cid) {
+      try {
+        const { id } = await api.startCall();
+        cid = id;
+        callIdRef.current = id;
+        setCallId(id);
+        sendRef.current({ event: "join-call", data: { callId: id } });
+      } catch {
+        setSimulateError("Failed to start demo");
+        return;
+      }
+    }
     simulateIndexRef.current = 0;
     setSimulateRunning(true);
-  };
+  }, []);
 
-  const stopSimulate = () => {
-    setSimulateRunning(false);
-    simulateIndexRef.current = 0;
-  };
+  useEffect(() => {
+    if (!simulateRunning || !callIdRef.current || status !== "open") return;
+    let cancelled = false;
+    const run = async () => {
+      for (let i = 0; i < DEMO_PHRASES.length && !cancelled; i++) {
+        simulateIndexRef.current = i;
+        const phrase = DEMO_PHRASES[i];
+        const text = await speakAndTranscribe(phrase);
+        if (cancelled) return;
+        if (text.trim()) {
+          sendRef.current({
+            event: "simulate-transcript",
+            data: { callId: callIdRef.current, speaker: phrase.speaker, text: text.trim() },
+          });
+        }
+        if (i < DEMO_PHRASES.length - 1 && !cancelled) {
+          await new Promise((r) => setTimeout(r, 800));
+        }
+      }
+      if (!cancelled) setSimulateRunning(false);
+    };
+    run();
+    return () => {
+      cancelled = true;
+    };
+  }, [simulateRunning, status]);
+
+  const stopSimulate = () => setSimulateRunning(false);
 
   const clearTranscript = () => {
     setTranscript([]);
+    setSatisfiedRules([]);
     stopSimulate();
+    if (callIdRef.current) {
+      sendRef.current({ event: "leave-call", data: {} });
+      callIdRef.current = null;
+      setCallId(null);
+    }
   };
 
-  const resetChecklist = () => {
-    setChecklist(Object.fromEntries(DEFAULT_CHECKLIST.map((c) => [c.id, false])));
-  };
+  const completedCount = COMPLIANCE_ITEMS.filter((c) => satisfiedRules.includes(c.id)).length;
+  const totalChecklist = COMPLIANCE_ITEMS.length;
 
   return (
     <div className="flex min-h-full flex-col">
@@ -150,7 +158,7 @@ export function RepPortal() {
                   Rep Portal
                 </h1>
                 <p className="text-zinc-600 dark:text-zinc-400">
-                  Live transcript & compliance checklist
+                  Live transcript & compliance checklist. Microphone and sound (speakers) required for real-time transcription.
                 </p>
               </div>
             </div>
@@ -178,10 +186,17 @@ export function RepPortal() {
                   Stop simulation
                 </Button>
               ) : (
-                <Button variant="outline" size="sm" leftIcon={<Play className="h-4 w-4" />} onClick={startSimulate}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<Play className="h-4 w-4" />}
+                  onClick={startSimulate}
+                  disabled={status !== "open"}
+                >
                   Simulate transcript
                 </Button>
               )}
+              {simulateError && <span className="text-sm text-red-600">{simulateError}</span>}
               <Button variant="ghost" size="sm" onClick={clearTranscript}>
                 Clear transcript
               </Button>
@@ -207,7 +222,7 @@ export function RepPortal() {
                 <div className="max-h-[420px] overflow-y-auto p-4">
                   {transcript.length === 0 ? (
                     <p className="py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
-                      Transcript will appear here when you&apos;re on a call or run a simulation.
+                      Click &quot;Simulate transcript&quot; to see transcribed text appear here.
                     </p>
                   ) : (
                     <ul className="space-y-3">
@@ -223,12 +238,12 @@ export function RepPortal() {
                           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
                             {entry.speaker === "agent" ? "You" : "Customer"}
                           </span>
-                          <p className="mt-0.5 text-sm">{entry.text}</p>
+                          <p className="mt-0.5 text-sm">{entry.text || ""}</p>
                         </li>
                       ))}
                     </ul>
                   )}
-                  <div ref={transcriptEndRef} />
+                  <div ref={transcriptEndRef} aria-hidden="true" />
                 </div>
               </div>
             </div>
@@ -245,40 +260,30 @@ export function RepPortal() {
                   </span>
                 </div>
                 <div className="p-4">
+                  <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">
+                    Auto-updates from transcript (keyword-based)
+                  </p>
                   <ul className="space-y-2">
-                    {DEFAULT_CHECKLIST.map((item) => (
-                      <li key={item.id}>
-                        <label className="flex cursor-pointer items-start gap-3 rounded-lg p-2 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                    {COMPLIANCE_ITEMS.map((item) => {
+                      const satisfied = satisfiedRules.includes(item.id);
+                      return (
+                        <li key={item.id} className="flex items-start gap-3 rounded-lg p-2">
                           <span className="mt-0.5 shrink-0">
-                            {checklist[item.id] ? (
+                            {satisfied ? (
                               <CheckCircle2 className="h-5 w-5 text-emerald-500" />
                             ) : (
                               <Circle className="h-5 w-5 text-zinc-400 dark:text-zinc-500" />
                             )}
                           </span>
-                          <input
-                            type="checkbox"
-                            checked={!!checklist[item.id]}
-                            onChange={() => toggleCheck(item.id)}
-                            className="sr-only"
-                          />
                           <span
-                            className={`text-sm ${checklist[item.id] ? "text-zinc-500 line-through dark:text-zinc-400" : "text-zinc-800 dark:text-zinc-200"}`}
+                            className={`text-sm ${satisfied ? "text-zinc-500 line-through dark:text-zinc-400" : "text-zinc-800 dark:text-zinc-200"}`}
                           >
                             {item.label}
                           </span>
-                        </label>
-                      </li>
-                    ))}
+                        </li>
+                      );
+                    })}
                   </ul>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="mt-3 w-full"
-                    onClick={resetChecklist}
-                  >
-                    Reset checklist
-                  </Button>
                 </div>
               </div>
             </div>

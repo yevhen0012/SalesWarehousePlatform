@@ -1,13 +1,15 @@
 "use client";
 
 import { type ReactNode, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useUser } from "@/contexts/UserContext";
 import { Loader2 } from "lucide-react";
+import { api, clearAuthState } from "@/lib/api";
 
 export function DashboardAuthGuard({ children }: { children: ReactNode }) {
   const { user, loading } = useUser();
   const router = useRouter();
+  const pathname = usePathname();
 
   useEffect(() => {
     if (loading) return;
@@ -15,6 +17,16 @@ export function DashboardAuthGuard({ children }: { children: ReactNode }) {
       router.replace("/login");
     }
   }, [user, loading, router]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !pathname?.startsWith("/dashboard")) return;
+    api
+      .getMe()
+      .then((res) => {
+        if (!res?.user) clearAuthState();
+      })
+      .catch(() => {});
+  }, [pathname]);
 
   if (loading) {
     return (
