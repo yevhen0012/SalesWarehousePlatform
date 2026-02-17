@@ -68,17 +68,6 @@ export function UserProvider({ children }: { children: ReactNode }) {
     refetch();
   }, [refetch]);
 
-  // Refetch when window gains focus so role changes (e.g. by Super Admin) are reflected
-  useEffect(() => {
-    function onFocus() {
-      refetch();
-    }
-    if (typeof window !== "undefined") {
-      window.addEventListener("focus", onFocus);
-      return () => window.removeEventListener("focus", onFocus);
-    }
-  }, [refetch]);
-
   const value = useMemo<UserContextValue>(
     () => ({
       user: data.user,

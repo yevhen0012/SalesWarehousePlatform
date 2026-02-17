@@ -12,6 +12,9 @@ export type CallUpdateInput = {
   endedAt?: Date;
   duration?: number;
   complianceScore?: number;
+  callOutcome?: string | null;
+  callNotes?: string | null;
+  recordingUrl?: string | null;
 };
 
 @Injectable()

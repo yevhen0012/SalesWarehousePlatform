@@ -141,18 +141,21 @@ model OrgQualitySettings {
 }
 
 model Call {
-  id               String    @id @default(uuid()) @db.Uuid
-  userId           String    @map("user_id")
-  organizationId   String?   @map("organization_id") @db.Uuid
-  ringcentralCallId String?  @map("ringcentral_call_id")
-  status           String    @default("active") // active, completed
-  startedAt        DateTime  @default(now()) @map("started_at")
-  endedAt          DateTime? @map("ended_at")
-  duration         Int?      // seconds
-  complianceScore  Int?      @map("compliance_score") // 0-100
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
-  transcripts      Transcript[]
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @map("user_id")
+  organizationId    String?   @map("organization_id") @db.Uuid
+  ringcentralCallId String?   @map("ringcentral_call_id")
+  status            String    @default("active") // active, completed
+  startedAt         DateTime  @default(now()) @map("started_at")
+  endedAt           DateTime? @map("ended_at")
+  duration          Int?      // seconds
+  complianceScore   Int?      @map("compliance_score") // 0-100
+  callOutcome       String?   @map("call_outcome")
+  callNotes         String?   @map("call_notes") @db.Text
+  recordingUrl      String?   @map("recording_url") @db.Text
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+  transcripts       Transcript[]
   @@index([userId])
   @@index([organizationId])
   @@index([ringcentralCallId])

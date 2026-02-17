@@ -88,4 +88,39 @@ export class RingCentralService {
     }
     return data.access_token ?? null;
   }
+
+  /**
+   * Fetch call recording content URL from RingCentral for a call log record.
+   * Returns the contentUri if a recording exists, or null.
+   */
+  async getCallRecordingContentUrl(
+    userId: string,
+    ringcentralCallId: string,
+  ): Promise<{ contentUri: string; contentType?: string } | null> {
+    const token = await this.getValidAccessToken(userId);
+    if (!token) return null;
+    const base = env.ringcentralServer.replace(/\/$/, '');
+    const url = `${base}/restapi/v1.0/account/~/extension/~/call-log?view=Detailed&perPage=100`;
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      records?: Array<{
+        id?: string;
+        sessionId?: string;
+        recording?: { contentUri?: string; contentType?: string };
+      }>;
+    };
+    const records = data?.records ?? [];
+    const match =
+      records.find((r) => r.id === ringcentralCallId || r.sessionId === ringcentralCallId) ??
+      records.find((r) => String(r.id) === ringcentralCallId || String(r.sessionId) === ringcentralCallId);
+    const rec = match?.recording;
+    if (!rec?.contentUri) return null;
+    return {
+      contentUri: rec.contentUri.startsWith('http') ? rec.contentUri : `${base}${rec.contentUri}`,
+      contentType: rec.contentType,
+    };
+  }
 }

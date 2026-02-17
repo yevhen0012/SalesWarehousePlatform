@@ -3,7 +3,10 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useWebSocket } from "@/lib/websocket";
+import { useMicrophoneStream } from "@/hooks/useMicrophoneStream";
 import { api } from "@/lib/api";
+
+const MEDIA_ACCESS_SHOWN_KEY = "dialer_media_access_shown";
 import {
   Phone,
   PhoneOff,
@@ -87,6 +90,59 @@ type Props = { callState: CallState };
 
 type TranscriptEntry = { speaker: "rep" | "customer"; text: string; timestamp: number };
 
+function RcRecordingPlayer({ callId }: { callId: string }) {
+  const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
+
+  const load = useCallback(async () => {
+    setStatus("loading");
+    try {
+      const url = api.getCallRecordingUrl(callId);
+      const res = await fetch(url, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to load recording");
+      const blob = await res.blob();
+      const url2 = URL.createObjectURL(blob);
+      if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = url2;
+      setAudioUrl(url2);
+      setStatus("ready");
+    } catch {
+      setStatus("error");
+    }
+  }, [callId]);
+
+  useEffect(
+    () => () => {
+      if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+    },
+    []
+  );
+
+  if (status === "idle") {
+    return (
+      <Button variant="outline" size="sm" onClick={load} disabled={false}>
+        Load RingCentral recording
+      </Button>
+    );
+  }
+  if (status === "loading") {
+    return <p className="text-sm text-gray-500">Loading recording…</p>;
+  }
+  if (status === "error") {
+    return (
+      <p className="text-sm text-amber-600">Recording not available. It may take a moment after the call ends.</p>
+    );
+  }
+  return (
+    <audio
+      src={audioUrl ?? undefined}
+      controls
+      className="w-full max-w-md"
+    />
+  );
+}
+
 export function DemoDialerContent({ callState }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -100,6 +156,7 @@ export function DemoDialerContent({ callState }: Props) {
   const [callNotes, setCallNotes] = useState("");
   const [callId, setCallId] = useState<string | null>(null);
   const [callStarting, setCallStarting] = useState(false);
+  const [savedCall, setSavedCall] = useState<{ ringcentralCallId?: string | null } | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement>(null);
 
@@ -107,22 +164,46 @@ export function DemoDialerContent({ callState }: Props) {
   const [rcConnected, setRcConnected] = useState<boolean | null>(null);
   const [rcConnecting, setRcConnecting] = useState(false);
 
+  /** Microphone and sound access (requested on user click). Warning shown only once per session. */
+  const [mediaAccess, setMediaAccess] = useState<"idle" | "requesting" | "granted" | "denied">("idle");
+  const [mediaAccessWarningShown, setMediaAccessWarningShown] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return sessionStorage.getItem(MEDIA_ACCESS_SHOWN_KEY) === "true";
+  });
+
   const [wsToken, setWsToken] = useState<string | null>(null);
   useEffect(() => {
     api.getWsToken().then((r) => setWsToken(r.token)).catch(() => setWsToken(null));
   }, []);
 
+  const lastSimulateRef = useRef<{ text: string; ts: number } | null>(null);
+  const recognitionRef = useRef<{ start: () => void; stop: () => void } | null>(null);
+  const [isListening, setIsListening] = useState(false);
+
   const handleWsMessage = useCallback((data: unknown) => {
-    const msg = data as { type?: string; speaker?: string; text?: string; timestamp?: number; satisfiedRules?: string[] };
-    if (msg.type === "transcript" && msg.text) {
-      setTranscripts((prev) => [...prev, { speaker: (msg.speaker as "rep" | "customer") ?? "customer", text: msg.text!, timestamp: msg.timestamp ?? Math.floor(Date.now() / 1000) }]);
+    const msg = (data as { type?: string; speaker?: string; text?: string; timestamp?: number; satisfiedRules?: string[] }) ?? {};
+    const text = typeof msg.text === "string" ? msg.text.trim() : "";
+    if (msg.type === "transcript" && text) {
+      const last = lastSimulateRef.current;
+      if (last && last.text === text && Date.now() - last.ts < 2500) {
+        lastSimulateRef.current = null;
+        return;
+      }
+      setTranscripts((prev) => [
+        ...prev,
+        {
+          speaker: (msg.speaker === "rep" || msg.speaker === "customer" ? msg.speaker : "rep") as "rep" | "customer",
+          text,
+          timestamp: typeof msg.timestamp === "number" ? msg.timestamp : Math.floor(Date.now() / 1000),
+        },
+      ]);
     }
-    if (msg.type === "compliance" && msg.satisfiedRules) {
+    if (msg.type === "compliance" && Array.isArray(msg.satisfiedRules)) {
       setSatisfiedRules(msg.satisfiedRules);
     }
   }, []);
 
-  const { send } = useWebSocket({
+  const { status: wsStatus, send } = useWebSocket({
     token: wsToken,
     path: "ws",
     onMessage: handleWsMessage,
@@ -142,18 +223,20 @@ export function DemoDialerContent({ callState }: Props) {
       });
   }, []);
 
-  // Handle OAuth callback and initial status — use window.location for redirect (reliable on full-page load)
+  const oauthHandledRef = useRef(false);
+  // Handle OAuth callback and initial status — run once; avoid re-running on re-renders
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const isOAuthCallback = params.get("rc") === "connected";
-    if (isOAuthCallback) {
+    if (isOAuthCallback && !oauthHandledRef.current) {
+      oauthHandledRef.current = true;
       setRcConnected(true);
       setRcConnecting(false);
       fetchRcStatus().finally(() => {
         router.replace(DIALER_BASE, { scroll: false });
       });
-    } else {
+    } else if (!isOAuthCallback) {
       fetchRcStatus();
     }
   }, [fetchRcStatus, router]);
@@ -174,6 +257,30 @@ export function DemoDialerContent({ callState }: Props) {
       window.location.href = url;
     } catch {
       setRcConnecting(false);
+    }
+  };
+
+  const handleGrantMediaAccess = async () => {
+    if (typeof window !== "undefined") sessionStorage.setItem(MEDIA_ACCESS_SHOWN_KEY, "true");
+    setMediaAccessWarningShown(true);
+    setMediaAccess("requesting");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((t) => t.stop());
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      if (ctx.state === "suspended") await ctx.resume();
+      const buf = ctx.createBuffer(1, ctx.sampleRate * 0.1, ctx.sampleRate);
+      buf.getChannelData(0).fill(0);
+      const source = ctx.createBufferSource();
+      source.buffer = buf;
+      source.connect(ctx.destination);
+      source.start(0);
+      await new Promise((r) => setTimeout(r, 150));
+      ctx.close();
+      setMediaAccess("granted");
+    } catch (err) {
+      setMediaAccess((err as Error)?.name === "NotAllowedError" ? "denied" : "denied");
     }
   };
 
@@ -201,13 +308,19 @@ export function DemoDialerContent({ callState }: Props) {
   }, [router]);
 
   useEffect(() => {
-    if (callState === "in_progress" && currentCallId && send) {
+    if (callState === "in_progress" && currentCallId && send && wsStatus === "open") {
       send({ event: "join-call", data: { callId: currentCallId } });
       return () => {
         send({ event: "leave-call", data: {} });
       };
     }
-  }, [callState, currentCallId, send]);
+  }, [callState, currentCallId, send, wsStatus]);
+
+  const { status: micStatus } = useMicrophoneStream({
+    enabled: callState === "in_progress" && !!currentCallId && !!send && !muted,
+    callId: currentCallId ?? null,
+    send,
+  });
 
   useEffect(() => {
     if (callState === "in_progress") {
@@ -219,8 +332,30 @@ export function DemoDialerContent({ callState }: Props) {
   }, [callState]);
 
   useEffect(() => {
-    transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    transcriptEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [transcripts]);
+
+  // On ended page: fetch saved call and transcript
+  useEffect(() => {
+    if (callState !== "ended" || !currentCallId) return;
+    api
+      .getCall(currentCallId)
+      .then((call) => {
+        setSavedCall(call);
+        if (call.callOutcome) setCallOutcome(call.callOutcome);
+        if (call.callNotes) setCallNotes(call.callNotes);
+        if (call.transcripts?.length) {
+          setTranscripts(
+            call.transcripts.map((t) => ({
+              speaker: (t.speaker === "rep" ? "rep" : "customer") as "rep" | "customer",
+              text: t.text,
+              timestamp: new Date(t.timestamp).getTime() / 1000,
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+  }, [callState, currentCallId]);
 
   const goToCall = async () => {
     setCallStarting(true);
@@ -260,14 +395,54 @@ export function DemoDialerContent({ callState }: Props) {
     setCallNotes("");
     setSatisfiedRules([]);
     setTranscripts([]);
+    setSavedCall(null);
     requestAnimationFrame(() => document.querySelector("main")?.scrollTo({ top: 0, behavior: "auto" }));
   };
 
+  const startListening = () => {
+    const SR = typeof window !== "undefined" && ((window as unknown as { SpeechRecognition?: new () => unknown }).SpeechRecognition || (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition);
+    if (!SR) return;
+    const recognition = new (SR as new () => { start: () => void; stop: () => void; continuous: boolean; interimResults: boolean; lang: string; onresult: (e: { results: Array<{ isFinal: boolean; 0?: { transcript?: string } }> }) => void; onend: () => void; onerror: () => void })();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = "en-US";
+    recognition.onresult = (event: { results: Array<{ isFinal: boolean; 0?: { transcript?: string } }> }) => {
+      const last = event.results[event.results.length - 1];
+      if (!last?.isFinal) return;
+      const text = (last[0]?.transcript ?? "").trim();
+      if (!text) return;
+      const entry = { speaker: "rep" as const, text, timestamp: Math.floor(Date.now() / 1000) };
+      setTranscripts((prev) => [...prev, entry]);
+      lastSimulateRef.current = { text, ts: Date.now() };
+      if (currentCallId && send && wsStatus === "open") {
+        send({ event: "simulate-transcript", data: { callId: currentCallId, speaker: "rep", text } });
+      }
+    };
+    recognition.onend = () => {
+      setIsListening(false);
+      recognitionRef.current = null;
+    };
+    recognition.onerror = () => {
+      setIsListening(false);
+      recognitionRef.current = null;
+    };
+    recognitionRef.current = recognition;
+    setIsListening(true);
+    recognition.start();
+  };
+
+  const stopListening = () => {
+    recognitionRef.current?.stop();
+    recognitionRef.current = null;
+    setIsListening(false);
+  };
+
   const simulateTranscript = () => {
-    if (!currentCallId || !send) return;
-    const idx = transcripts.length % DEMO_TRANSCRIPT_PHRASES.length;
-    const phrase = DEMO_TRANSCRIPT_PHRASES[idx];
-    send({ event: "simulate-transcript", data: { callId: currentCallId, speaker: phrase.speaker, text: phrase.text } });
+    if (isListening) {
+      stopListening();
+    } else {
+      startListening();
+    }
   };
 
   const isActive = callState === "in_progress";
@@ -280,7 +455,7 @@ export function DemoDialerContent({ callState }: Props) {
       <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Demo Dialer</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Dialer</h1>
             <p className="mt-1 text-sm text-gray-500">Practice calls with AI scenarios</p>
           </div>
           {/* RingCentral Status — top right, visible but not intrusive */}
@@ -335,7 +510,7 @@ export function DemoDialerContent({ callState }: Props) {
           </div>
         </div>
 
-        {/* Case 1 — Not Connected: Show connect CTA, disable dialer */}
+        {/* Case 1 — Not Connected: Show connect CTA, but allow demo */}
         {rcConnected === false && (
           <div
             className="rounded-xl border-2 border-dashed border-amber-200 bg-amber-50 p-8 text-center"
@@ -345,8 +520,36 @@ export function DemoDialerContent({ callState }: Props) {
             <Link2Off className="mx-auto h-12 w-12 text-amber-500" />
             <h2 className="mt-3 text-lg font-semibold text-gray-900">Connect RingCentral to Start Calling</h2>
             <p className="mt-1 text-sm text-gray-600">
-              Link your RingCentral account to use the dialer, call controls, and live transcript.
+              Link your RingCentral account to use the dialer and real calls. Or try a demo below.
             </p>
+            <p className="mt-2 text-xs text-gray-500">
+              Microphone and speakers (sound) are required for live transcription.
+            </p>
+            {!mediaAccessWarningShown && mediaAccess !== "granted" && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-3 border-amber-300 text-amber-800 hover:bg-amber-50"
+                leftIcon={<Mic className="h-4 w-4" />}
+                onClick={handleGrantMediaAccess}
+                disabled={mediaAccess === "requesting"}
+              >
+                {mediaAccess === "requesting" ? "Requesting…" : mediaAccess === "denied" ? "Retry access" : "Grant microphone & sound access"}
+              </Button>
+            )}
+            {mediaAccess === "granted" && (
+              <p className="mt-3 text-sm text-emerald-600">Microphone & sound enabled</p>
+            )}
+            {mediaAccessWarningShown && mediaAccess === "denied" && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="mt-3 text-amber-700 hover:bg-amber-50"
+                onClick={handleGrantMediaAccess}
+              >
+                Retry access
+              </Button>
+            )}
             <Button
               className="mt-4 bg-emerald-600 text-white hover:bg-emerald-700"
               leftIcon={<Link2 className="h-5 w-5" />}
@@ -358,7 +561,7 @@ export function DemoDialerContent({ callState }: Props) {
           </div>
         )}
 
-        <div className={`grid gap-6 lg:grid-cols-[minmax(0,320px)_1fr] ${!showDialer ? "pointer-events-none opacity-60" : ""}`}>
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,320px)_1fr]">
           <section className={cardBase}>
             <div className="flex flex-col items-center gap-4 p-6">
               <div className="flex flex-col items-center gap-2">
@@ -377,6 +580,30 @@ export function DemoDialerContent({ callState }: Props) {
 
               {callState === "ready" && (
                 <>
+                  {!mediaAccessWarningShown && mediaAccess !== "granted" && (
+                    <div className="w-full rounded-lg border border-amber-200 bg-amber-50 p-3">
+                      <p className="text-sm font-medium text-amber-800">Microphone & sound required</p>
+                      <p className="mt-0.5 text-xs text-amber-700">Allow access to use live transcription and hear calls</p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="mt-2 w-full border-amber-300 text-amber-800 hover:bg-amber-100"
+                        leftIcon={<Mic className="h-4 w-4" />}
+                        onClick={handleGrantMediaAccess}
+                        disabled={mediaAccess === "requesting"}
+                      >
+                        {mediaAccess === "requesting" ? "Requesting…" : mediaAccess === "denied" ? "Retry microphone & sound" : "Grant microphone & sound access"}
+                      </Button>
+                      {mediaAccess === "denied" && (
+                        <p className="mt-2 text-xs text-amber-600">Access was denied. Use your browser settings to allow microphone, then retry.</p>
+                      )}
+                    </div>
+                  )}
+                  {mediaAccess === "granted" && (
+                    <p className="flex items-center gap-1.5 text-sm text-emerald-600">
+                      <Mic className="h-4 w-4" /> Microphone & sound enabled
+                    </p>
+                  )}
                   <div className="w-full space-y-2">
                     <label className="block text-sm font-medium text-gray-700">Select Scenario</label>
                     <div className="relative">
@@ -394,13 +621,20 @@ export function DemoDialerContent({ callState }: Props) {
                       <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500" />
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={simulateTranscript}
+                    className={`w-full rounded-lg border border-dashed py-2 text-sm font-medium ${isListening ? "border-red-300 bg-red-50 text-red-700" : "border-gray-300 text-gray-600 hover:bg-gray-50"}`}
+                  >
+                    {isListening ? "Stop listening" : "Simulate transcript (speak)"}
+                  </button>
                   <Button
-                    className="w-full bg-emerald-600 text-white hover:bg-emerald-700 focus-visible:ring-emerald-500"
+                    className="w-full bg-emerald-600 text-white hover:bg-emerald-700 focus-visible:ring-emerald-500 disabled:opacity-60"
                     leftIcon={<Phone className="h-5 w-5" />}
                     onClick={goToCall}
-                    disabled={callStarting}
+                    disabled={callStarting || rcConnected !== true}
                   >
-                    {callStarting ? "Starting…" : "Start Call"}
+                    {callStarting ? "Starting…" : rcConnected !== true ? "Connect RingCentral to start" : "Start Call"}
                   </Button>
                 </>
               )}
@@ -430,13 +664,6 @@ export function DemoDialerContent({ callState }: Props) {
                   >
                     End Call
                   </Button>
-                  <button
-                    type="button"
-                    onClick={simulateTranscript}
-                    className="w-full rounded-lg border border-dashed border-gray-300 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50"
-                  >
-                    Simulate transcript phrase
-                  </button>
                   <div className="w-full pt-2">
                     <h3 className="mb-2 text-sm font-semibold text-gray-900">Quick Responses</h3>
                     <div className="space-y-2">
@@ -467,31 +694,54 @@ export function DemoDialerContent({ callState }: Props) {
 
           <div className="flex flex-col gap-6">
             <section className={cardBase}>
-              <div className="flex items-center gap-2 border-b border-gray-100 px-5 py-4">
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 text-gray-600">
-                  <FileText className="h-5 w-5" />
-                </span>
-                <h2 className="text-base font-semibold text-gray-900">Live Transcript</h2>
+              <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-5 py-4">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 text-gray-600">
+                    <FileText className="h-5 w-5" />
+                  </span>
+                  <h2 className="text-base font-semibold text-gray-900">
+                    {isEnded ? "Transcript saved for review" : "Live Transcript"}
+                  </h2>
+                </div>
+                {isActive && micStatus === "streaming" && (
+                  <span className="flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                    <Mic className="h-3.5 w-3.5" /> Mic active
+                  </span>
+                )}
+                {isActive && micStatus === "denied" && (
+                  <span className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700">
+                    <MicOff className="h-3.5 w-3.5" /> Allow mic for live transcription
+                  </span>
+                )}
+                {transcripts.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setTranscripts([])}
+                    className="ml-auto rounded-lg px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+                  >
+                    Clear history
+                  </button>
+                )}
               </div>
-              <div className="max-h-48 min-h-[140px] overflow-y-auto px-5 py-6">
-                {(isActive || isEnded) ? (
+              <div className="max-h-80 min-h-[140px] overflow-y-auto px-5 py-6">
+                {(isActive || isEnded || transcripts.length > 0) ? (
                   <div className="space-y-3">
                     {transcripts.length === 0 ? (
-                      <p className="text-sm text-gray-500">Transcript will appear here during the call</p>
+                      <p className="text-sm text-gray-500">Transcript will appear here during the call. Speak or click &quot;Simulate transcript phrase&quot; to add text.</p>
                     ) : (
                       transcripts.map((t, i) => (
-                        <div key={i} className={t.speaker === "rep" ? "text-right" : "text-left"}>
+                        <div key={`${i}-${t.timestamp}`} className={t.speaker === "rep" ? "text-right" : "text-left"}>
                           <span className="text-xs font-medium text-gray-500">{t.speaker === "rep" ? "Rep" : "Customer"}</span>
                           <p className={`mt-0.5 text-sm ${t.speaker === "rep" ? "text-emerald-700 bg-emerald-50 rounded-lg px-3 py-2 inline-block" : "text-gray-700 bg-gray-100 rounded-lg px-3 py-2 inline-block"}`}>
-                            {t.text}
+                            {t.text || ""}
                           </p>
                         </div>
                       ))
                     )}
-                    <div ref={transcriptEndRef} />
+                    <div ref={transcriptEndRef} aria-hidden="true" />
                   </div>
                 ) : (
-                  <p className="text-sm text-gray-500">Transcript will appear here during the call</p>
+                  <p className="text-sm text-gray-500">Transcript will appear here. Click &quot;Simulate transcript phrase&quot; to try.</p>
                 )}
               </div>
             </section>
@@ -625,6 +875,15 @@ export function DemoDialerContent({ callState }: Props) {
               </ul>
             </section>
 
+            {isEnded && savedCall?.ringcentralCallId && currentCallId && (
+              <section className={cardBase}>
+                <h2 className="border-b border-gray-100 px-5 py-4 text-base font-semibold text-gray-900">RingCentral Recording</h2>
+                <div className="p-5">
+                  <RcRecordingPlayer callId={currentCallId} />
+                </div>
+              </section>
+            )}
+
             {isEnded && (
               <section className={cardBase}>
                 <h2 className="border-b border-gray-100 px-5 py-4 text-base font-semibold text-gray-900">Call Disposition</h2>
@@ -662,7 +921,23 @@ export function DemoDialerContent({ callState }: Props) {
                   <Button variant="outline" className="border-gray-300 text-gray-700 hover:bg-gray-50" onClick={resetToDialer}>
                     Discard
                   </Button>
-                  <Button className="bg-emerald-600 text-white hover:bg-emerald-700 focus-visible:ring-emerald-500" leftIcon={<Check className="h-5 w-5" />} onClick={resetToDialer}>
+                  <Button
+                    className="bg-emerald-600 text-white hover:bg-emerald-700 focus-visible:ring-emerald-500"
+                    leftIcon={<Check className="h-5 w-5" />}
+                    onClick={async () => {
+                      if (currentCallId) {
+                        try {
+                          await api.updateCall(currentCallId, {
+                            callOutcome: callOutcome || null,
+                            callNotes: callNotes || null,
+                          });
+                        } catch {
+                          // Ignore save errors
+                        }
+                      }
+                      resetToDialer();
+                    }}
+                  >
                     Save Call
                   </Button>
                 </div>

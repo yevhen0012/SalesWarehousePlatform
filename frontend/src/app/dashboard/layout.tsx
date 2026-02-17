@@ -25,12 +25,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         <header className="fixed left-0 right-0 top-0 z-40 flex h-14 shrink-0 items-center gap-3 border-b border-zinc-200 bg-white px-4 dark:border-zinc-800 dark:bg-zinc-900 md:hidden">
           <button
             type="button"
-            onClick={() => {
-              if (pathname?.includes("/rep-portal/dialer")) {
-                window.dispatchEvent(new CustomEvent("dialer-reset-to-first"));
-              }
-              setMobileMenuOpen(true);
-            }}
+            onClick={() => setMobileMenuOpen(true)}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
             aria-label="Open menu"
           >

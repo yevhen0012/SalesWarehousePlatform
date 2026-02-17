@@ -27,7 +27,7 @@ export type UseWebSocketOptions = {
 
 /**
  * Hook to connect to backend WebSocket and read messages.
- * Assumes backend URL is localhost:3001 (or NEXT_PUBLIC_WS_URL).
+ * Pauses reconnect when tab is hidden to avoid reload/reset on tab switch.
  */
 export function useWebSocket(options: UseWebSocketOptions = {}) {
   const {
@@ -43,14 +43,22 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
   } = options;
 
   const [status, setStatus] = useState<WebSocketStatus>("closed");
-  const [lastMessage, setLastMessage] = useState<unknown>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectCountRef = useRef(0);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const connectRef = useRef<() => void>(() => {});
+  const onMessageRef = useRef(onMessage);
+  const onOpenRef = useRef(onOpen);
+  const onCloseRef = useRef(onClose);
+  const onErrorRef = useRef(onError);
+  onMessageRef.current = onMessage;
+  onOpenRef.current = onOpen;
+  onCloseRef.current = onClose;
+  onErrorRef.current = onError;
 
   const connect = useCallback(() => {
     if (typeof window === "undefined") return;
+    if (document.visibilityState === "hidden") return;
     const base = WS_BASE.replace(/\/$/, "");
     const segment = path || WS_PATH;
     let url = segment ? `${base}/${segment.replace(/^\//, "")}` : base;
@@ -65,7 +73,7 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
     ws.onopen = () => {
       setStatus("open");
       reconnectCountRef.current = 0;
-      onOpen?.();
+      onOpenRef.current?.();
     };
 
     ws.onmessage = (event: MessageEvent) => {
@@ -75,27 +83,24 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
       } catch {
         data = event.data;
       }
-      setLastMessage(data);
-      onMessage?.(data);
+      onMessageRef.current?.(data);
     };
 
     ws.onclose = (event: CloseEvent) => {
       wsRef.current = null;
       setStatus("closed");
-      onClose?.(event);
-      if (reconnect && reconnectCountRef.current < reconnectAttempts) {
+      onCloseRef.current?.(event);
+      if (reconnect && reconnectCountRef.current < reconnectAttempts && document.visibilityState === "visible") {
         reconnectCountRef.current += 1;
-        reconnectTimeoutRef.current = setTimeout(() => {
-          connectRef.current();
-        }, reconnectInterval);
+        reconnectTimeoutRef.current = setTimeout(() => connectRef.current(), reconnectInterval);
       }
     };
 
     ws.onerror = (event: Event) => {
       setStatus("error");
-      onError?.(event);
+      onErrorRef.current?.(event);
     };
-  }, [path, token, onMessage, onOpen, onClose, onError, reconnect, reconnectInterval, reconnectAttempts]);
+  }, [path, token, reconnect, reconnectInterval, reconnectAttempts]);
 
   const disconnect = useCallback(() => {
     if (reconnectTimeoutRef.current) {
@@ -123,5 +128,17 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
     return () => disconnect();
   }, [connect, disconnect]);
 
-  return { status, lastMessage, send, connect, disconnect };
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible" && wsRef.current?.readyState !== WebSocket.OPEN) {
+        reconnectCountRef.current = 0;
+        connectRef.current();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [connect]);
+
+  return { status, send, connect, disconnect };
 }
