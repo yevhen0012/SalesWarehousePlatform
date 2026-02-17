@@ -95,8 +95,9 @@ async function request<T>(
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (res.status === 401 && auth && typeof window !== "undefined") {
-      clearAuthState();
+    if (auth && typeof window !== "undefined") {
+      if (res.status === 401) clearAuthState();
+      else if ([500, 502, 503].includes(res.status)) clearAuthState();
     }
     const err: ApiError = (data as ApiError)?.message
       ? (data as ApiError)
@@ -386,6 +387,23 @@ export const api = {
   async getCall(callId: string): Promise<CallWithTranscripts> {
     return request<CallWithTranscripts>(`/calls/${callId}`, { auth: true });
   },
+
+  /** Get RingCentral recording stream URL for a call (requires ringcentralCallId). */
+  getCallRecordingUrl(callId: string): string {
+    return `${API_BASE}/calls/${callId}/recording`;
+  },
+
+  /** Update call disposition (outcome, notes). */
+  async updateCall(
+    callId: string,
+    data: { callOutcome?: string | null; callNotes?: string | null }
+  ): Promise<CallWithTranscripts> {
+    return request<CallWithTranscripts>(`/calls/${callId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+      auth: true,
+    });
+  },
 };
 
 export type CallWithTranscripts = {
@@ -398,6 +416,9 @@ export type CallWithTranscripts = {
   endedAt: string | null;
   duration: number | null;
   complianceScore: number | null;
+  callOutcome: string | null;
+  callNotes: string | null;
+  recordingUrl: string | null;
   transcripts: { id: string; speaker: string; text: string; timestamp: string }[];
 };
 

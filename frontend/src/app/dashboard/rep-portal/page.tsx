@@ -65,13 +65,15 @@ export default function RepPortalPage() {
             </h1>
             <p className="mt-1 text-sm text-gray-500">Let&apos;s make today count</p>
           </div>
-          <Button
-            className="shrink-0 bg-emerald-600 text-white hover:bg-emerald-700 focus-visible:ring-emerald-500"
-            leftIcon={<Play className="h-5 w-5" />}
-            onClick={() => router.push("/dashboard/rep-portal/dialer")}
-          >
-            Start Calling
-          </Button>
+          <div className="flex shrink-0 gap-2">
+            <Button
+              className="bg-emerald-600 text-white hover:bg-emerald-700 focus-visible:ring-emerald-500"
+              leftIcon={<Play className="h-5 w-5" />}
+              onClick={() => router.push("/dashboard/rep-portal/dialer")}
+            >
+              Start Calling
+            </Button>
+          </div>
         </div>
 
         {/* Today's Goals */}
