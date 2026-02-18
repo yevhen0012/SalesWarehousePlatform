@@ -380,6 +380,20 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     send,
   });
 
+  /** Auto-start browser speech recognition when in a call with mic streaming so user gets live transcript without clicking the button (works even when backend has no Deepgram). */
+  useEffect(() => {
+    const inCall = callState === "in_progress";
+    const shouldListen = inCall && micStatus === "streaming" && !!currentCallId && !!send && wsStatus === "open";
+    if (!shouldListen) {
+      if (isListening) stopListening();
+      return;
+    }
+    if (!isListening) startListening();
+    return () => {
+      stopListening();
+    };
+  }, [callState, micStatus, currentCallId, send, wsStatus, isListening]);
+
   useEffect(() => {
     if (callState === "in_progress") {
       timerRef.current = setInterval(() => setCallSeconds((s) => s + 1), 1000);
