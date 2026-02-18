@@ -5,33 +5,53 @@ import {
   OnGatewayConnection,
   OnGatewayDisconnect,
 } from '@nestjs/websockets';
+import { Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Server } from 'ws';
+import { PrismaService } from '../prisma/prisma.service';
+import { CallsService } from '../calls/calls.service';
 import { IncomingMessage } from 'http';
 import { env } from '../config/env';
 import { TranscriptionService } from '../transcription/transcription.service';
+import { ComplianceRulesService } from '../compliance/compliance-rules.service';
+import { ViolationsService } from '../compliance/violations.service';
 import { evaluateCompliance, DEFAULT_COMPLIANCE_RULES } from '../compliance/compliance.service';
 
 type WebSocketClient = WebSocket & {
   userId?: string | null;
   userEmail?: string | null;
+  orgId?: string | null;
+  platformRole?: string | null;
   callId?: string | null;
   send: (data: string) => void;
   readyState: number;
   close: (code?: number, reason?: string) => void;
 };
 
-// In-memory compliance state per call (keyword-based, no LLM)
-const callComplianceState = new Map<string, { satisfiedRules: string[] }>();
+type CallComplianceState = {
+  satisfiedRules: string[];
+  repTranscript: string;
+  customerTranscript: string;
+};
+
+const callComplianceState = new Map<string, CallComplianceState>();
+/** Track which rule violations we've already saved per call to avoid duplicates */
+const callViolationsSaved = new Map<string, Set<string>>();
 
 @WebSocketGateway({ path: '/ws' })
 export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
+  private readonly logger = new Logger(WsGateway.name);
+
   @WebSocketServer()
   server!: Server;
 
   constructor(
     private readonly jwtService: JwtService,
+    private readonly prisma: PrismaService,
+    private readonly calls: CallsService,
     private readonly transcription: TranscriptionService,
+    private readonly complianceRules: ComplianceRulesService,
+    private readonly violations: ViolationsService,
   ) {}
 
   handleConnection(client: WebSocketClient, request?: IncomingMessage) {
@@ -48,11 +68,16 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     if (token) {
       try {
-        const decoded = this.jwtService.verify<{ sub: string; email?: string }>(token, {
-          secret: env.sessionSecret,
-        });
+        const decoded = this.jwtService.verify<{
+          sub: string;
+          email?: string;
+          orgId?: string | null;
+          platformRole?: string;
+        }>(token, { secret: env.sessionSecret });
         client.userId = decoded.sub;
         client.userEmail = decoded.email;
+        client.orgId = decoded.orgId ?? null;
+        client.platformRole = decoded.platformRole ?? null;
         client.send(JSON.stringify({ type: 'connected', userId: decoded.sub, email: decoded.email }));
       } catch {
         client.close(4002, 'Invalid or expired token');
@@ -103,12 +128,17 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   @SubscribeMessage('join-call')
-  async handleJoinCall(client: WebSocketClient, payload: { callId: string }) {
-    const callId = payload?.callId;
+  async handleJoinCall(client: WebSocketClient, payload: unknown) {
+    const data = (payload as { data?: { callId?: string } })?.data ?? payload;
+    const callId = (data as { callId?: string })?.callId ?? (payload as { callId?: string })?.callId;
     if (!callId) return;
     client.callId = callId;
     if (!callComplianceState.has(callId)) {
-      callComplianceState.set(callId, { satisfiedRules: [] });
+      callComplianceState.set(callId, {
+        satisfiedRules: [],
+        repTranscript: '',
+        customerTranscript: '',
+      });
     }
     const state = callComplianceState.get(callId)!;
     client.send(
@@ -127,7 +157,11 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         callId,
         (chunk) => this.broadcastToCall(callId, { type: 'transcript', ...chunk }),
         ({ satisfiedRules, score }) => {
-          const s = callComplianceState.get(callId) ?? { satisfiedRules: [] };
+          const s = callComplianceState.get(callId) ?? {
+            satisfiedRules: [],
+            repTranscript: '',
+            customerTranscript: '',
+          };
           s.satisfiedRules = satisfiedRules;
           callComplianceState.set(callId, s);
           this.broadcastToCall(callId, { type: 'compliance', satisfiedRules, score });
@@ -142,12 +176,14 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   @SubscribeMessage('end-call')
-  async handleEndCall(client: WebSocketClient, payload: { callId: string }) {
-    const callId = payload?.callId;
+  async handleEndCall(client: WebSocketClient, payload: unknown) {
+    const data = (payload as { data?: { callId?: string } })?.data ?? payload;
+    const callId = (data as { callId?: string })?.callId ?? (payload as { callId?: string })?.callId;
     if (!callId) return;
     this.transcriptionSessions.delete(callId);
     await this.transcription.stopTranscription(callId);
     callComplianceState.delete(callId);
+    callViolationsSaved.delete(callId);
     client.callId = null;
   }
 
@@ -166,22 +202,96 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   /**
    * Simulate transcript chunk (demo mode when Deepgram not configured).
    * Runs compliance evaluation and broadcasts to call subscribers.
+   * Uses hardcoded rules for satisfied checks + DB rules for Prohibited Language violations.
    */
   @SubscribeMessage('simulate-transcript')
-  handleSimulateTranscript(
+  async handleSimulateTranscript(
     client: WebSocketClient,
-    payload: { callId: string; speaker: 'rep' | 'customer'; text: string },
+    payload: unknown,
   ) {
-    const { callId, speaker, text } = payload ?? {};
+    const data = (payload as { data?: { callId?: string; speaker?: string; text?: string } })?.data ?? payload;
+    const parsed = data as { callId?: string; speaker?: string; text?: string };
+    const callId = parsed?.callId;
+    const speaker = (parsed?.speaker === 'customer' ? 'customer' : 'rep') as 'rep' | 'customer';
+    const text = parsed?.text;
     if (!callId || !text?.trim()) return;
 
     const chunk = { speaker, text: text.trim(), timestamp: Math.floor(Date.now() / 1000), isFinal: true };
     this.broadcastToCall(callId, { type: 'transcript', ...chunk });
 
-    const state = callComplianceState.get(callId) ?? { satisfiedRules: [] };
-    const { satisfiedRules, score } = evaluateCompliance(text, state.satisfiedRules, DEFAULT_COMPLIANCE_RULES);
-    state.satisfiedRules = satisfiedRules;
+    const state = callComplianceState.get(callId) ?? {
+      satisfiedRules: [],
+      repTranscript: '',
+      customerTranscript: '',
+    };
+    if (speaker === 'rep') {
+      state.repTranscript = (state.repTranscript + ' ' + text.trim()).trim();
+    } else {
+      state.customerTranscript = (state.customerTranscript + ' ' + text.trim()).trim();
+    }
     callComplianceState.set(callId, state);
-    this.broadcastToCall(callId, { type: 'compliance', satisfiedRules, score });
+
+    const { satisfiedRules: hardcodedSatisfied, score: hardcodedScore } = evaluateCompliance(
+      text,
+      state.satisfiedRules,
+      DEFAULT_COMPLIANCE_RULES,
+    );
+
+    let violatedRules: Array<{ name: string; severity: string; matchedIn: string }> = [];
+    let satisfiedRules = [...hardcodedSatisfied];
+    let score = hardcodedScore;
+    try {
+      // Resolve orgId: use from token, or fallback to user's profile (dialer may have stale/missing token orgId)
+      let orgId = client.orgId ?? null;
+      if (orgId == null && client.userId) {
+        const profile = await this.prisma.profile.findUnique({
+          where: { id: client.userId },
+          select: { organizationId: true },
+        });
+        orgId = profile?.organizationId ?? null;
+      }
+      const evalResult = await this.complianceRules.evaluateTranscript(
+        orgId,
+        state.repTranscript,
+        state.customerTranscript,
+      );
+      violatedRules = evalResult.violated.map((v) => ({
+        id: v.id,
+        name: v.name,
+        severity: v.severity,
+        matchedIn: v.matchedIn,
+      }));
+
+      // Map DB satisfied rules to standard checklist ids and merge
+      const standardIds = new Set(satisfiedRules);
+      for (const s of evalResult.satisfied) {
+        const n = s.name.toLowerCase();
+        const c = s.category.toLowerCase();
+        if (c.includes('disclosure') && (n.includes('record') || n.includes('recording'))) {
+          standardIds.add('recording_disclosure');
+        } else if (c.includes('disclosure') && (n.includes('intro') || n.includes('company'))) {
+          standardIds.add('introduced_company');
+        } else if (n.includes('purpose') || c.includes('purpose')) {
+          standardIds.add('stated_purpose');
+        } else if (c.includes('consent')) {
+          standardIds.add('asked_consent');
+        }
+      }
+      satisfiedRules = Array.from(standardIds);
+      state.satisfiedRules = satisfiedRules;
+      score = Math.round((satisfiedRules.length / DEFAULT_COMPLIANCE_RULES.length) * 100);
+
+      // Do not save violations here; they are saved only when the user clicks Save Call (PATCH /calls/:id).
+    } catch (err) {
+      this.logger.warn(`Compliance evaluation failed: ${err instanceof Error ? err.message : String(err)}`);
+      state.satisfiedRules = satisfiedRules;
+    }
+
+    this.broadcastToCall(callId, {
+      type: 'compliance',
+      satisfiedRules,
+      score,
+      violatedRules,
+    });
   }
 }

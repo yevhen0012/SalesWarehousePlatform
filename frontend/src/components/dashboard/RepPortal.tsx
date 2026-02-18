@@ -12,6 +12,7 @@ import {
   Square,
   ClipboardCheck,
   MessageSquare,
+  AlertTriangle,
 } from "lucide-react";
 import { useWebSocket } from "@/lib/websocket";
 import { speakAndTranscribe } from "@/lib/speakAndTranscribe";
@@ -45,6 +46,7 @@ export function RepPortal() {
   const callIdRef = useRef<string | null>(null);
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
   const [satisfiedRules, setSatisfiedRules] = useState<string[]>([]);
+  const [violatedRules, setViolatedRules] = useState<Array<{ name: string; severity: string; matchedIn: string }>>([]);
   const [simulateRunning, setSimulateRunning] = useState(false);
   const [simulateError, setSimulateError] = useState<string | null>(null);
   const simulateIndexRef = useRef(0);
@@ -56,7 +58,13 @@ export function RepPortal() {
   }, []);
 
   const handleMessage = useCallback((data: unknown) => {
-    const msg = (data as { type?: string; speaker?: string; text?: string; satisfiedRules?: string[] }) ?? {};
+    const msg = (data as {
+      type?: string;
+      speaker?: string;
+      text?: string;
+      satisfiedRules?: string[];
+      violatedRules?: Array<{ name: string; severity: string; matchedIn: string }>;
+    }) ?? {};
     const text = typeof msg.text === "string" ? msg.text.trim() : "";
     if (msg.type === "transcript" && text) {
       const speaker: "agent" | "customer" = msg.speaker === "rep" ? "agent" : msg.speaker === "customer" ? "customer" : "customer";
@@ -65,8 +73,9 @@ export function RepPortal() {
         { id: `ws-${Date.now()}-${prev.length}`, speaker, text, timestamp: Date.now() },
       ]);
     }
-    if (msg.type === "compliance" && Array.isArray(msg.satisfiedRules)) {
-      setSatisfiedRules(msg.satisfiedRules);
+    if (msg.type === "compliance") {
+      if (Array.isArray(msg.satisfiedRules)) setSatisfiedRules(msg.satisfiedRules);
+      if (Array.isArray(msg.violatedRules)) setViolatedRules(msg.violatedRules);
     }
   }, []);
 
@@ -133,6 +142,7 @@ export function RepPortal() {
   const clearTranscript = () => {
     setTranscript([]);
     setSatisfiedRules([]);
+    setViolatedRules([]);
     stopSimulate();
     if (callIdRef.current) {
       sendRef.current({ event: "leave-call", data: {} });
@@ -284,6 +294,21 @@ export function RepPortal() {
                       );
                     })}
                   </ul>
+                  {violatedRules.length > 0 && (
+                    <div className="mt-4 border-t border-zinc-200 pt-3 dark:border-zinc-700">
+                      <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-red-600 dark:text-red-400">
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                        Violations
+                      </p>
+                      <ul className="space-y-1">
+                        {violatedRules.map((v, i) => (
+                          <li key={`${v.name}-${i}`} className="text-xs text-red-600 dark:text-red-400">
+                            {v.name} ({v.severity})
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

@@ -16,6 +16,8 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/user.decorator';
 import { JWTPayload } from '../common/types';
 import { RingCentralService } from '../config/ringcentral.service';
+import { ComplianceRulesService } from '../compliance/compliance-rules.service';
+import { ViolationsService } from '../compliance/violations.service';
 import { CallsService } from './calls.service';
 
 /**
@@ -27,6 +29,8 @@ export class CallsController {
   constructor(
     private readonly calls: CallsService,
     private readonly ringCentral: RingCentralService,
+    private readonly complianceRules: ComplianceRulesService,
+    private readonly violations: ViolationsService,
   ) {}
 
   /**
@@ -79,7 +83,8 @@ export class CallsController {
 
   /**
    * POST /calls/:id/end
-   * End a call, optionally set duration + compliance score, and save transcript.
+   * End a call, optionally set duration + compliance score, save transcript.
+   * Violations are saved only when the user clicks Save Call (PATCH).
    */
   @Post(':id/end')
   @UseGuards(JwtAuthGuard)
@@ -87,7 +92,11 @@ export class CallsController {
     @CurrentUser() user: JWTPayload,
     @Param('id') id: string,
     @Body()
-  body: { duration?: number; complianceScore?: number; transcripts?: Array<{ speaker: string; text: string; timestamp: number }> },
+    body: {
+      duration?: number;
+      complianceScore?: number;
+      transcripts?: Array<{ speaker: string; text: string; timestamp: number }>;
+    },
   ) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
     if (body.transcripts?.length) {
@@ -104,15 +113,38 @@ export class CallsController {
   /**
    * PATCH /calls/:id
    * Update call disposition (outcome, notes). Used when rep saves the call after ending.
+   * Optionally saves violations for the call (creates if not already present).
    */
   @Patch(':id')
   @UseGuards(JwtAuthGuard)
   async update(
     @CurrentUser() user: JWTPayload,
     @Param('id') id: string,
-    @Body() body: { callOutcome?: string | null; callNotes?: string | null },
+    @Body()
+    body: {
+      callOutcome?: string | null;
+      callNotes?: string | null;
+      violations?: Array<{ ruleId: string; violationType?: string }>;
+      violationsSource?: 'voice' | 'simulation';
+    },
   ) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
+    const call = await this.calls.findById(id);
+    if (!call || call.userId !== user.sub) throw new UnauthorizedException('Call not found');
+    const violationsSource = body.violationsSource ?? 'simulation';
+    if (Array.isArray(body.violations) && body.violations.length > 0) {
+      for (const v of body.violations) {
+        if (v.ruleId) {
+          await this.violations.createForCallIfNotExists({
+            callId: id,
+            ruleId: v.ruleId,
+            userId: user.sub,
+            violationType: v.violationType ?? v.ruleId,
+            source: violationsSource,
+          });
+        }
+      }
+    }
     return this.calls.update(id, {
       callOutcome: body.callOutcome ?? undefined,
       callNotes: body.callNotes ?? undefined,
@@ -180,12 +212,36 @@ export class CallsController {
 
   /**
    * GET /calls/:id
-   * Get single call with transcripts.
+   * Get single call with transcripts, violations, and compliance evaluation.
    */
   @Get(':id')
   @UseGuards(JwtAuthGuard)
   async get(@CurrentUser() user: JWTPayload, @Param('id') id: string) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
-    return this.calls.findById(id);
+    const call = await this.calls.findById(id);
+    if (!call || call.userId !== user.sub) return call;
+    // Run compliance evaluation on saved transcripts for ended call view
+    const repTranscript = (call.transcripts ?? [])
+      .filter((t) => t.speaker === 'rep')
+      .map((t) => t.text)
+      .join(' ');
+    const customerTranscript = (call.transcripts ?? [])
+      .filter((t) => t.speaker !== 'rep')
+      .map((t) => t.text)
+      .join(' ');
+    const orgId = user.platformRole === 'super_admin' ? null : user.orgId ?? null;
+    const compliance = await this.complianceRules.evaluateTranscript(
+      orgId,
+      repTranscript,
+      customerTranscript,
+    );
+    return {
+      ...call,
+      compliance: {
+        satisfied: compliance.satisfied,
+        violated: compliance.violated,
+        score: compliance.score,
+      },
+    };
   }
 }
