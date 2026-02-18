@@ -14,6 +14,13 @@ export function setAuthCookie(res: Response, token: string) {
   });
 }
 
+/** Clear auth cookie; must use same options as setCookie so the browser actually removes it. */
 export function clearAuthCookie(res: Response) {
-  res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
+  const isProd = env.nodeEnv === 'production';
+  res.clearCookie(AUTH_COOKIE_NAME, {
+    path: '/',
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'none' : 'lax',
+  });
 }

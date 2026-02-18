@@ -11,7 +11,7 @@ import { Separator } from "@/components/ui/Separator";
 import { SwpLogo } from "@/components/auth/SwpLogo";
 import { validateEmail, validatePassword } from "@/lib/validation";
 import { getDashboardRedirectForRole } from "@/lib/roles";
-import { api, API_URL, notifyLoginSuccess, type ApiError } from "@/lib/api";
+import { api, API_URL, notifyLoginSuccess, getLogoutRedirectParam, clearAuthState, type ApiError } from "@/lib/api";
 import { useUser } from "@/contexts/UserContext";
 
 function LoginContent() {
@@ -24,12 +24,26 @@ function LoginContent() {
   const [formError, setFormError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const submittingRef = useRef(false);
+  const cameFromLogoutRef = useRef(false);
+
+  // If we landed here after logout (?logged_out=1), clear auth state, strip the param, and never redirect to dashboard on this load
+  useEffect(() => {
+    const param = getLogoutRedirectParam();
+    if (searchParams.get(param) === "1") {
+      cameFromLogoutRef.current = true;
+      clearAuthState(); // clear UserContext so /dashboard and base URL require login again
+      router.replace("/login", { scroll: false });
+    }
+  }, [searchParams, router]);
+
+  const isAfterLogout =
+    searchParams.get(getLogoutRedirectParam()) === "1" || cameFromLogoutRef.current;
 
   useEffect(() => {
-    if (!authLoading && user) {
+    if (!authLoading && user && !isAfterLogout) {
       router.replace(getDashboardRedirectForRole(user.platformRole));
     }
-  }, [user, authLoading, router]);
+  }, [user, authLoading, router, isAfterLogout]);
 
   useEffect(() => {
     const errorFromUrl = searchParams.get("error");
@@ -80,7 +94,8 @@ function LoginContent() {
 
   const googleAuthUrl = `${API_URL}/auth/google`;
 
-  if (authLoading || user) {
+  // After logout we land with ?logged_out=1; show login form and never redirect to dashboard until they sign in again
+  if (authLoading || (user && !isAfterLogout)) {
     return (
       <AuthCard>
         <div className="flex flex-col gap-6 text-center">
