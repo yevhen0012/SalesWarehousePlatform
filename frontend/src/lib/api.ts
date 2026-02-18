@@ -42,24 +42,41 @@ export async function getToken(): Promise<string | null> {
   return null;
 }
 
-/** Logout: call backend to clear cookie, then notify session lost. */
+const LOGOUT_REDIRECT_PARAM = "logged_out";
+
+/** Logout: clear client auth state, call backend to clear cookie, then hard redirect to login so no stale state remains. */
 export function logout(): void {
   if (typeof window === "undefined") return;
-  fetch(`${API_BASE}/auth/logout`, {
-    method: "POST",
-    credentials: "include",
-  }).catch(() => {});
+  // 1. Clear client state immediately so UI and context show unauthenticated
   window.dispatchEvent(new CustomEvent("auth:session-lost"));
+  try {
+    sessionStorage.clear();
+    localStorage.clear();
+  } catch {
+    // ignore
+  }
+  // 2. Clear server session (cookie), then redirect with ?logged_out=1 so login page does not redirect back to app
+  fetch(`${API_BASE}/auth/logout`, { method: "POST", credentials: "include" })
+    .catch(() => {})
+    .finally(() => {
+      window.location.replace(`/login?${LOGOUT_REDIRECT_PARAM}=1`);
+    });
 }
 
-/** Clear all client caches (for compatibility). Calls logout to clear server session. */
+/** Query param set on redirect after logout; login page uses it to avoid redirecting to dashboard. */
+export function getLogoutRedirectParam(): string {
+  return LOGOUT_REDIRECT_PARAM;
+}
+
+/** Clear all client caches (for compatibility). Calls logout to clear server session and redirect. */
 export function clearAllCaches(): void {
   if (typeof window === "undefined") return;
   try {
     sessionStorage.clear();
+    localStorage.clear();
     logout();
   } catch {
-    // ignore
+    logout();
   }
 }
 

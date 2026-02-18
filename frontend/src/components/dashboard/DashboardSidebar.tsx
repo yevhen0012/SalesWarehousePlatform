@@ -161,8 +161,7 @@ export function DashboardSidebar({ mobileOpen = false, onMobileClose }: Dashboar
   }, [pathname]);
 
   function handleLogout() {
-    clearAllCaches();
-    router.push("/login");
+    clearAllCaches(); // clears state, calls backend logout, and does window.location.replace("/login")
   }
 
   const toggle = (e: React.MouseEvent, label: string) => {
