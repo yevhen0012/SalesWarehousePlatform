@@ -363,7 +363,7 @@ export const api = {
     });
   },
 
-  /** End a call (updates duration, compliance score, and optionally saves transcript). */
+  /** End a call (updates duration, compliance score, and transcript). Violations are saved only via Save Call. */
   async endCall(
     callId: string,
     duration?: number,
@@ -393,10 +393,15 @@ export const api = {
     return `${API_BASE}/calls/${callId}/recording`;
   },
 
-  /** Update call disposition (outcome, notes). */
+  /** Update call disposition (outcome, notes). Optionally save violations for the call. */
   async updateCall(
     callId: string,
-    data: { callOutcome?: string | null; callNotes?: string | null }
+    data: {
+      callOutcome?: string | null;
+      callNotes?: string | null;
+      violations?: Array<{ ruleId: string; violationType?: string }>;
+      violationsSource?: "voice" | "simulation";
+    }
   ): Promise<CallWithTranscripts> {
     return request<CallWithTranscripts>(`/calls/${callId}`, {
       method: "PATCH",
@@ -404,6 +409,125 @@ export const api = {
       auth: true,
     });
   },
+
+  /** Compliance rules and violations */
+  async getComplianceRules(params?: {
+    category?: string;
+    severity?: string;
+    jurisdiction?: string;
+    search?: string;
+    active?: boolean;
+  }): Promise<{
+    rules: ComplianceRule[];
+    countsByCategory: { category: string; _count: { id: number } }[];
+  }> {
+    const sp = new URLSearchParams();
+    if (params?.category) sp.set("category", params.category);
+    if (params?.severity) sp.set("severity", params.severity);
+    if (params?.jurisdiction) sp.set("jurisdiction", params.jurisdiction);
+    if (params?.search) sp.set("search", params.search);
+    if (params?.active !== undefined) sp.set("active", String(params.active));
+    const q = sp.toString();
+    return request(`/compliance/rules${q ? `?${q}` : ""}`, { auth: true });
+  },
+  async createComplianceRule(data: ComplianceRuleCreateInput): Promise<ComplianceRule> {
+    return request("/compliance/rules", {
+      method: "POST",
+      body: JSON.stringify(data),
+      auth: true,
+    });
+  },
+  async updateComplianceRule(id: string, data: Partial<ComplianceRuleCreateInput>): Promise<ComplianceRule> {
+    return request(`/compliance/rules/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+      auth: true,
+    });
+  },
+  async deleteComplianceRule(id: string): Promise<{ id: string }> {
+    return request(`/compliance/rules/${id}`, { method: "DELETE", auth: true });
+  },
+  async getComplianceViolations(params?: { userId?: string; limit?: number }): Promise<{
+    violations: ComplianceViolation[];
+    countsByRep: { userId: string; _count: { id: number } }[];
+  }> {
+    const sp = new URLSearchParams();
+    if (params?.userId) sp.set("userId", params.userId);
+    if (params?.limit) sp.set("limit", String(params.limit));
+    const q = sp.toString();
+    return request(`/compliance/violations${q ? `?${q}` : ""}`, { auth: true });
+  },
+  async verifyViolation(id: string, verified: boolean): Promise<ComplianceViolation> {
+    return request(`/compliance/violations/${id}/verify`, {
+      method: "PATCH",
+      body: JSON.stringify({ verified }),
+      auth: true,
+    });
+  },
+  async bulkVerifyViolations(ids: string[], verified: boolean): Promise<{ count: number }> {
+    return request("/compliance/violations/bulk-verify", {
+      method: "PATCH",
+      body: JSON.stringify({ ids, verified }),
+      auth: true,
+    });
+  },
+  async simulateComplianceTranscript(repTranscript: string, customerTranscript: string): Promise<{
+    satisfied: Array<{ id: string; name: string; category: string; severity: string }>;
+    violated: Array<{ id: string; name: string; category: string; severity: string; matchedIn: "rep" | "customer" | "both" }>;
+    score: number;
+  }> {
+    return request("/compliance/simulate", {
+      method: "POST",
+      body: JSON.stringify({ repTranscript, customerTranscript }),
+      auth: true,
+    });
+  },
+};
+
+export type ComplianceRule = {
+  id: string;
+  orgId: string | null;
+  name: string;
+  description: string | null;
+  category: string;
+  ruleType: string | null;
+  jurisdiction: string | null;
+  severity: string;
+  detectionPattern: string;
+  remediationSteps: string | null;
+  active: boolean;
+  _count?: { violations: number };
+};
+export type ComplianceRuleCreateInput = {
+  name: string;
+  description?: string;
+  category: string;
+  ruleType?: string;
+  jurisdiction?: string;
+  severity: string;
+  detectionPattern: string;
+  remediationSteps?: string;
+  active?: boolean;
+};
+export type ComplianceViolation = {
+  id: string;
+  callId: string;
+  ruleId: string;
+  userId: string;
+  violationType: string;
+  source?: "simulation" | "voice";
+  verified: boolean;
+  createdAt: string;
+  rule: ComplianceRule;
+  call: CallWithTranscripts;
+  repName?: string;
+  repEmail?: string;
+};
+
+export type CallComplianceResult = {
+  satisfied: Array<{ id: string; name: string; category: string; severity: string }>;
+  violated: Array<{ id: string; name: string; category: string; severity: string; matchedIn: string }>;
+  score: number;
 };
 
 export type CallWithTranscripts = {
@@ -420,6 +544,12 @@ export type CallWithTranscripts = {
   callNotes: string | null;
   recordingUrl: string | null;
   transcripts: { id: string; speaker: string; text: string; timestamp: string }[];
+  violations?: Array<{
+    id: string;
+    violationType: string;
+    rule?: { name: string; severity: string };
+  }>;
+  compliance?: CallComplianceResult;
 };
 
 export type SettingsResponse = {

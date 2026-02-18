@@ -86,7 +86,12 @@ export class AuthController {
   wsToken(@CurrentUser() user: JWTPayload) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
     const token = this.jwtService.sign(
-      { sub: user.sub, email: user.email },
+      {
+        sub: user.sub,
+        email: user.email,
+        orgId: user.orgId ?? null,
+        platformRole: user.platformRole ?? null,
+      },
       { secret: env.sessionSecret, expiresIn: '5m' },
     );
     return { token };

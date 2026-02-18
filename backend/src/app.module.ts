@@ -12,6 +12,7 @@ import { SettingsModule } from './settings/settings.module';
 import { EmailModule } from './email/email.module';
 import { IntegrationsModule } from './integrations/integrations.module';
 import { CallsModule } from './calls/calls.module';
+import { ComplianceModule } from './compliance/compliance.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { CallsModule } from './calls/calls.module';
     SettingsModule,
     IntegrationsModule,
     CallsModule,
+    ComplianceModule,
   ],
 })
 export class AppModule {}

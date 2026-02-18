@@ -42,7 +42,10 @@ export class CallsService {
   async findById(id: string) {
     return this.prisma.call.findUnique({
       where: { id },
-      include: { transcripts: { orderBy: { timestamp: 'asc' } } },
+      include: {
+        transcripts: { orderBy: { timestamp: 'asc' } },
+        violations: { include: { rule: true } },
+      },
     });
   }
 

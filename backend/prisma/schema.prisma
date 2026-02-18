@@ -62,6 +62,7 @@ model Organization {
   invitations Invitation[]
   compliance  OrgComplianceSettings?
   quality     OrgQualitySettings?
+  complianceRules ComplianceRule[]
   @@map("organizations")
 }
 
@@ -117,11 +118,15 @@ model UserNotificationSettings {
 }
 
 model OrgComplianceSettings {
-  id               String   @id @default(uuid()) @db.Uuid
-  orgId            String   @unique @map("org_id") @db.Uuid
-  autoReview       Boolean  @default(true) @map("auto_review")
-  requireDisclosure Boolean @default(true) @map("require_disclosure")
-  autoFlagThreshold Int    @default(60) @map("auto_flag_threshold")
+  id                   String   @id @default(uuid()) @db.Uuid
+  orgId                String   @unique @map("org_id") @db.Uuid
+  autoReview           Boolean  @default(true) @map("auto_review")
+  requireDisclosure    Boolean  @default(true) @map("require_disclosure")
+  autoFlagThreshold    Int      @default(60) @map("auto_flag_threshold")
+  alertEmailCritical   Boolean  @default(true) @map("alert_email_critical")
+  alertEmailHigh       Boolean  @default(true) @map("alert_email_high")
+  alertEmailMedium     Boolean  @default(false) @map("alert_email_medium")
+  alertEmailLow        Boolean  @default(false) @map("alert_email_low")
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
   org              Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
@@ -156,6 +161,7 @@ model Call {
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @updatedAt @map("updated_at")
   transcripts       Transcript[]
+  violations        Violation[]
   @@index([userId])
   @@index([organizationId])
   @@index([ringcentralCallId])
@@ -172,4 +178,45 @@ model Transcript {
   call      Call     @relation(fields: [callId], references: [id], onDelete: Cascade)
   @@index([callId])
   @@map("transcripts")
+}
+
+model ComplianceRule {
+  id               String   @id @default(uuid()) @db.Uuid
+  orgId            String?  @map("org_id") @db.Uuid
+  name             String
+  description      String?  @db.Text
+  category         String   // Disclosure, Prohibited Language, Timing, Consent, Data Handling, Licensing
+  ruleType         String?  @map("rule_type")
+  jurisdiction     String?  // UK, US, California, etc.
+  severity         String   // Low, Medium, High, Critical
+  detectionPattern String   @map("detection_pattern") @db.Text // keywords/regex
+  remediationSteps String?  @map("remediation_steps") @db.Text
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  org              Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  violations       Violation[]
+  @@index([orgId])
+  @@index([category])
+  @@index([severity])
+  @@index([jurisdiction])
+  @@map("compliance_rules")
+}
+
+model Violation {
+  id            String   @id @default(uuid()) @db.Uuid
+  callId        String   @map("call_id") @db.Uuid
+  ruleId        String   @map("rule_id") @db.Uuid
+  userId        String   @map("user_id")
+  violationType String   @map("violation_type") // e.g. Script deviation, Recording Consent Notice
+  source        String?  @default("voice") @db.Text // "simulation" | "voice"
+  verified      Boolean  @default(false) @map("verified")
+  createdAt     DateTime @default(now()) @map("created_at")
+  call          Call     @relation(fields: [callId], references: [id], onDelete: Cascade)
+  rule          ComplianceRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  @@index([callId])
+  @@index([userId])
+  @@index([ruleId])
+  @@index([createdAt])
+  @@map("violations")
 }

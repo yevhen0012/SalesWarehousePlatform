@@ -30,6 +30,9 @@ export class TranscriptionService implements OnModuleDestroy {
     }
   >();
 
+  /** Buffer audio that arrives before Deepgram connection is open. */
+  private audioBuffer = new Map<string, Buffer[]>();
+
   constructor(private readonly prisma: PrismaService) {}
 
   isConfigured(): boolean {
@@ -47,6 +50,7 @@ export class TranscriptionService implements OnModuleDestroy {
   ): Promise<boolean> {
     if (!env.deepgramApiKey) return false;
 
+    this.audioBuffer.set(callId, []);
     const dg = createClient(env.deepgramApiKey);
     const live = dg.listen.live({
       model: 'nova-2',
@@ -61,7 +65,11 @@ export class TranscriptionService implements OnModuleDestroy {
     const state = { satisfiedRules: [] as string[], transcriptBuffer: [] as TranscriptChunk[] };
 
     live.on(LiveTranscriptionEvents.Open, () => {
-      this.liveConnections.set(callId, { live: live as any, ...state });
+      const conn = { live: live as any, ...state };
+      this.liveConnections.set(callId, conn);
+      const buffered = this.audioBuffer.get(callId) ?? [];
+      this.audioBuffer.delete(callId);
+      for (const buf of buffered) conn.live.send(buf);
     });
 
     live.on(LiveTranscriptionEvents.Transcript, (data: DeepgramTranscriptData) => {
@@ -95,6 +103,7 @@ export class TranscriptionService implements OnModuleDestroy {
 
     live.on(LiveTranscriptionEvents.Close, () => {
       this.liveConnections.delete(callId);
+      this.audioBuffer.delete(callId);
     });
 
     return true;
@@ -103,13 +112,22 @@ export class TranscriptionService implements OnModuleDestroy {
   /** Send audio chunk to the active Deepgram connection for this call. */
   sendAudio(callId: string, audio: Buffer | Uint8Array): boolean {
     const conn = this.liveConnections.get(callId);
-    if (!conn) return false;
-    conn.live.send(audio);
-    return true;
+    if (conn) {
+      conn.live.send(audio);
+      return true;
+    }
+    const buf = Buffer.isBuffer(audio) ? audio : Buffer.from(audio);
+    const list = this.audioBuffer.get(callId);
+    if (list) {
+      list.push(buf);
+      return true;
+    }
+    return false;
   }
 
   /** Stop transcription and optionally persist transcript to DB. */
   async stopTranscription(callId: string, persistTranscript?: TranscriptChunk[]): Promise<TranscriptChunk[]> {
+    this.audioBuffer.delete(callId);
     const conn = this.liveConnections.get(callId);
     const buffer = conn?.transcriptBuffer ?? persistTranscript ?? [];
     if (conn) {

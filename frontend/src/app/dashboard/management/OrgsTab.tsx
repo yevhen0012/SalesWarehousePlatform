@@ -28,8 +28,7 @@ function memberDisplayName(m: Member): string {
 }
 
 export function OrgsTab() {
-  const { orgs, refetch, platformRole } = useUser();
-  const [loading, setLoading] = useState(true);
+  const { orgs, refetch, platformRole, loading } = useUser();
   const [selectedOrg, setSelectedOrg] = useState<OrgResponse | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [membersLoading, setMembersLoading] = useState(false);
@@ -42,10 +41,6 @@ export function OrgsTab() {
   const [updating, setUpdating] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-
-  useEffect(() => {
-    refetch().finally(() => setLoading(false));
-  }, [refetch]);
 
   useEffect(() => {
     if (!selectedOrg || selectedOrg.role !== "admin") {

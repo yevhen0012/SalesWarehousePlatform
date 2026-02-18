@@ -25,8 +25,10 @@ import {
   Activity,
   Link2,
   Link2Off,
+  AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { toast } from "sonner";
 
 /** URL structure:
  *  /dashboard/rep-portal           = first screen (Rep Portal home)
@@ -45,11 +47,35 @@ const DIALER_SCENARIOS = [
 ];
 
 const COMPLIANCE_RULE_IDS = ["introduced_company", "stated_purpose", "asked_consent", "recording_disclosure"] as const;
+
+/** Map DB compliance.satisfied rules to standard checklist ids */
+function mapDbSatisfiedToStandardIds(
+  satisfied: Array<{ name: string; category: string }>
+): string[] {
+  const ids: string[] = [];
+  for (const s of satisfied) {
+    const n = s.name.toLowerCase();
+    const c = s.category.toLowerCase();
+    if ((c.includes("disclosure") && (n.includes("record") || n.includes("recording")))) ids.push("recording_disclosure");
+    else if ((c.includes("disclosure") && (n.includes("intro") || n.includes("company")))) ids.push("introduced_company");
+    else if (n.includes("purpose") || c.includes("purpose")) ids.push("stated_purpose");
+    else if (c.includes("consent")) ids.push("asked_consent");
+  }
+  return [...new Set(ids)];
+}
 const COMPLIANCE_ITEMS: { id: (typeof COMPLIANCE_RULE_IDS)[number]; label: string }[] = [
   { id: "introduced_company", label: "Introduced yourself and company" },
   { id: "stated_purpose", label: "Stated purpose of call" },
   { id: "asked_consent", label: "Asked for consent to continue" },
   { id: "recording_disclosure", label: "Disclosed recording (if applicable)" },
+];
+
+/** Demo phrases that trigger compliance rules when sent as simulate-transcript */
+const COMPLIANCE_DEMO_PHRASES: { label: string; text: string; speaker?: "rep" | "customer" }[] = [
+  { label: "Opening (intro + consent)", text: "Hi, this is John from Acme Solutions. Is now a good time to talk?", speaker: "rep" },
+  { label: "Stated purpose", text: "I'm calling about a solution that could help streamline your operations.", speaker: "rep" },
+  { label: "Recording disclosure", text: "This call is being recorded for quality assurance.", speaker: "rep" },
+  { label: "Customer objection", text: "Who is this? How did you get my number? I'm really busy right now...", speaker: "customer" },
 ];
 
 const QUICK_RESPONSES = ["Opening greeting", "Handle objection", "Close"];
@@ -86,7 +112,10 @@ function formatTimer(seconds: number) {
 
 export type CallState = "ready" | "in_progress" | "ended";
 
-type Props = { callState: CallState };
+/** Compliance evaluation: incall = use WebSocket state; simulation = call simulate API on end */
+export type ComplianceEvaluationType = "simulation" | "incall";
+
+type Props = { callState: CallState; complianceEvaluationType?: ComplianceEvaluationType };
 
 type TranscriptEntry = { speaker: "rep" | "customer"; text: string; timestamp: number };
 
@@ -143,11 +172,16 @@ function RcRecordingPlayer({ callId }: { callId: string }) {
   );
 }
 
-export function DemoDialerContent({ callState }: Props) {
+export function DemoDialerContent({ callState, complianceEvaluationType = "incall" }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [scenario, setScenario] = useState("outbound");
   const [satisfiedRules, setSatisfiedRules] = useState<string[]>([]);
+  const [violatedRules, setViolatedRules] = useState<
+    Array<{ id?: string; name: string; severity: string; matchedIn: string }>
+  >([]);
+  /** Compliance score 0–100 from backend (real-time); null = derive from satisfiedRules */
+  const [complianceScore, setComplianceScore] = useState<number | null>(null);
   const [transcripts, setTranscripts] = useState<TranscriptEntry[]>([]);
   const [muted, setMuted] = useState(false);
   const [onHold, setOnHold] = useState(false);
@@ -177,11 +211,21 @@ export function DemoDialerContent({ callState }: Props) {
   }, []);
 
   const lastSimulateRef = useRef<{ text: string; ts: number } | null>(null);
+  const alertedViolationsRef = useRef<Set<string>>(new Set());
   const recognitionRef = useRef<{ start: () => void; stop: () => void } | null>(null);
   const [isListening, setIsListening] = useState(false);
+  const [manualSimulateText, setManualSimulateText] = useState("");
 
   const handleWsMessage = useCallback((data: unknown) => {
-    const msg = (data as { type?: string; speaker?: string; text?: string; timestamp?: number; satisfiedRules?: string[] }) ?? {};
+    const msg = (data as {
+      type?: string;
+      speaker?: string;
+      text?: string;
+      timestamp?: number;
+      satisfiedRules?: string[];
+      violatedRules?: Array<{ id?: string; name: string; severity: string; matchedIn: string }>;
+      score?: number;
+    }) ?? {};
     const text = typeof msg.text === "string" ? msg.text.trim() : "";
     if (msg.type === "transcript" && text) {
       const last = lastSimulateRef.current;
@@ -198,8 +242,20 @@ export function DemoDialerContent({ callState }: Props) {
         },
       ]);
     }
-    if (msg.type === "compliance" && Array.isArray(msg.satisfiedRules)) {
-      setSatisfiedRules(msg.satisfiedRules);
+    if (msg.type === "compliance") {
+      if (Array.isArray(msg.satisfiedRules)) setSatisfiedRules(msg.satisfiedRules);
+      if (typeof msg.score === "number") setComplianceScore(Math.round(msg.score));
+      if (Array.isArray(msg.violatedRules)) {
+        setViolatedRules(msg.violatedRules);
+        if (msg.violatedRules.length > 0) {
+          const newOnes = msg.violatedRules.filter((v) => !alertedViolationsRef.current.has(v.name));
+          if (newOnes.length > 0) {
+            newOnes.forEach((v) => alertedViolationsRef.current.add(v.name));
+            const names = newOnes.map((v) => v.name).join(", ");
+            toast.error(`Compliance violation detected: ${names}`, { duration: 8000 });
+          }
+        }
+      }
     }
   }, []);
 
@@ -300,6 +356,8 @@ export function DemoDialerContent({ callState }: Props) {
       setCallOutcome("");
       setCallNotes("");
       setSatisfiedRules([]);
+      setViolatedRules([]);
+      alertedViolationsRef.current.clear();
       setTranscripts([]);
       requestAnimationFrame(() => document.querySelector("main")?.scrollTo({ top: 0, behavior: "auto" }));
     };
@@ -335,7 +393,7 @@ export function DemoDialerContent({ callState }: Props) {
     transcriptEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [transcripts]);
 
-  // On ended page: fetch saved call and transcript
+  // On ended page: fetch saved call, transcript, violations, and compliance (synced with DB)
   useEffect(() => {
     if (callState !== "ended" || !currentCallId) return;
     api
@@ -350,6 +408,31 @@ export function DemoDialerContent({ callState }: Props) {
               speaker: (t.speaker === "rep" ? "rep" : "customer") as "rep" | "customer",
               text: t.text,
               timestamp: new Date(t.timestamp).getTime() / 1000,
+            }))
+          );
+        }
+        // Sync compliance checklist, violations, and score from DB
+        if (call.compliance) {
+          const standardIds = mapDbSatisfiedToStandardIds(call.compliance.satisfied);
+          setSatisfiedRules(standardIds);
+          setViolatedRules(
+            call.compliance.violated.map((v) => ({
+              id: v.id,
+              name: v.name,
+              severity: v.severity,
+              matchedIn: v.matchedIn,
+            }))
+          );
+          if (typeof call.compliance.score === "number") setComplianceScore(Math.round(call.compliance.score));
+        } else if (call.complianceScore != null) {
+          setComplianceScore(Math.round(call.complianceScore));
+        }
+        if (!call.compliance && call.violations?.length) {
+          setViolatedRules(
+            call.violations.map((v) => ({
+              name: v.rule?.name ?? v.violationType,
+              severity: v.rule?.severity ?? "Medium",
+              matchedIn: "rep",
             }))
           );
         }
@@ -375,8 +458,16 @@ export function DemoDialerContent({ callState }: Props) {
     if (id && send) {
       send({ event: "end-call", data: { callId: id } });
       try {
-        const complianceScore = Math.round((satisfiedRules.length / COMPLIANCE_RULE_IDS.length) * 100);
-        await api.endCall(id, callSeconds, complianceScore, transcripts);
+        let scoreToSave: number;
+        if (complianceEvaluationType === "simulation") {
+          const repTranscript = transcripts.filter((t) => t.speaker === "rep").map((t) => t.text).join(" ");
+          const customerTranscript = transcripts.filter((t) => t.speaker === "customer").map((t) => t.text).join(" ");
+          const res = await api.simulateComplianceTranscript(repTranscript, customerTranscript);
+          scoreToSave = res?.score ?? compliancePercentage;
+        } else {
+          scoreToSave = compliancePercentage;
+        }
+        await api.endCall(id, callSeconds, scoreToSave, transcripts);
       } catch {
         // Ignore end call errors
       }
@@ -394,6 +485,8 @@ export function DemoDialerContent({ callState }: Props) {
     setCallOutcome("");
     setCallNotes("");
     setSatisfiedRules([]);
+    setViolatedRules([]);
+    setComplianceScore(null);
     setTranscripts([]);
     setSavedCall(null);
     requestAnimationFrame(() => document.querySelector("main")?.scrollTo({ top: 0, behavior: "auto" }));
@@ -445,13 +538,72 @@ export function DemoDialerContent({ callState }: Props) {
     }
   };
 
+  /** Real-time compliance check: when transcript updates, run simulate API (debounced) and update compliance UI. Violations are saved only on Save Call. */
+  useEffect(() => {
+    if (transcripts.length === 0) return;
+    const repTranscript = transcripts.filter((t) => t.speaker === "rep").map((t) => t.text).join(" ");
+    const customerTranscript = transcripts.filter((t) => t.speaker === "customer").map((t) => t.text).join(" ");
+    if (!repTranscript.trim() && !customerTranscript.trim()) return;
+    const timer = setTimeout(() => {
+      api
+        .simulateComplianceTranscript(repTranscript, customerTranscript)
+        .then((res) => {
+          const standardIds = mapDbSatisfiedToStandardIds(res.satisfied);
+          setSatisfiedRules(standardIds);
+          setComplianceScore(Math.round(res.score));
+          setViolatedRules(
+            res.violated.map((v) => ({
+              id: v.id,
+              name: v.name,
+              severity: v.severity,
+              matchedIn: v.matchedIn,
+            }))
+          );
+        })
+        .catch(() => {});
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [transcripts]);
+
   const isActive = callState === "in_progress";
   const isEnded = callState === "ended";
 
   const showDialer = rcConnected === true;
 
+  /** Compliance percentage 0–100: backend score when available, else derived from satisfied rules */
+  const compliancePercentage =
+    complianceScore ?? Math.round((satisfiedRules.length / COMPLIANCE_RULE_IDS.length) * 100);
+
+  /** Show alert when backend reports violations or when transcript text contains "violation" (live keyword match) */
+  const transcriptText = transcripts.map((t) => t.text).join(" ");
+  const transcriptContainsViolation = /\bviolation\b/i.test(transcriptText);
+  const showViolationAlert = isActive && (violatedRules.length > 0 || transcriptContainsViolation);
+
   return (
     <div className="min-h-full bg-gray-100/80 pb-20">
+      {/* Violation alert banner — during live transcripting when compliance finds violations or transcript mentions violation; save on Save Call */}
+      {showViolationAlert && (
+        <div
+          className="sticky top-0 z-40 border-b-2 border-red-300 bg-red-50 px-4 py-3 shadow-sm dark:border-red-800 dark:bg-red-950/80"
+          role="alert"
+        >
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 shrink-0 text-red-600 dark:text-red-400" />
+              <div>
+                <p className="font-semibold text-red-800 dark:text-red-200">
+                  Compliance violation{violatedRules.length > 1 ? "s" : ""} detected
+                </p>
+                <p className="text-sm text-red-700 dark:text-red-300">
+                  {violatedRules.length > 0
+                    ? violatedRules.map((v) => v.name).join(", ")
+                    : "Violation mentioned in transcript"}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
@@ -665,13 +817,49 @@ export function DemoDialerContent({ callState }: Props) {
                     End Call
                   </Button>
                   <div className="w-full pt-2">
-                    <h3 className="mb-2 text-sm font-semibold text-gray-900">Quick Responses</h3>
-                    <div className="space-y-2">
-                      {QUICK_RESPONSES.map((r) => (
-                        <button key={r} type="button" className="w-full rounded-lg border border-gray-200 bg-white py-2.5 px-3 text-left text-sm font-medium text-gray-700 hover:bg-gray-50">
-                          {r}
+                    <div className="space-y-1.5">
+                      {COMPLIANCE_DEMO_PHRASES.map((p) => (
+                        <button
+                          key={p.label}
+                          type="button"
+                          onClick={() => {
+                            if (!currentCallId || !send || wsStatus !== "open") return;
+                            const sp = p.speaker ?? "rep";
+                            lastSimulateRef.current = { text: p.text, ts: Date.now() };
+                            setTranscripts((prev) => [...prev, { speaker: sp, text: p.text, timestamp: Math.floor(Date.now() / 1000) }]);
+                            send({ event: "simulate-transcript", data: { callId: currentCallId, speaker: sp, text: p.text } });
+                          }}
+                          disabled={!currentCallId || wsStatus !== "open"}
+                          className="w-full rounded-lg border border-gray-200 bg-white py-2 px-3 text-left text-sm text-gray-700 hover:bg-gray-50"
+                        >
+                          {p.label}
                         </button>
                       ))}
+                    </div>
+                    <div className="mt-2 flex gap-2">
+                      <input
+                        type="text"
+                        value={manualSimulateText}
+                        onChange={(e) => setManualSimulateText(e.target.value)}
+                        placeholder="Or type custom text..."
+                        className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          const t = manualSimulateText.trim();
+                          if (!t || !currentCallId || !send) return;
+                          lastSimulateRef.current = { text: t, ts: Date.now() };
+                          setTranscripts((prev) => [...prev, { speaker: "rep", text: t, timestamp: Math.floor(Date.now() / 1000) }]);
+                          send({ event: "simulate-transcript", data: { callId: currentCallId, speaker: "rep", text: t } });
+                          setManualSimulateText("");
+                        }}
+                        disabled={!manualSimulateText.trim() || !currentCallId || wsStatus !== "open"}
+                      >
+                        Send
+                      </Button>
                     </div>
                   </div>
                 </>
@@ -694,7 +882,7 @@ export function DemoDialerContent({ callState }: Props) {
 
           <div className="flex flex-col gap-6">
             <section className={cardBase}>
-              <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-5 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-5 py-4">
                 <div className="flex items-center gap-2">
                   <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 text-gray-600">
                     <FileText className="h-5 w-5" />
@@ -703,25 +891,27 @@ export function DemoDialerContent({ callState }: Props) {
                     {isEnded ? "Transcript saved for review" : "Live Transcript"}
                   </h2>
                 </div>
-                {isActive && micStatus === "streaming" && (
-                  <span className="flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">
-                    <Mic className="h-3.5 w-3.5" /> Mic active
-                  </span>
-                )}
-                {isActive && micStatus === "denied" && (
-                  <span className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700">
-                    <MicOff className="h-3.5 w-3.5" /> Allow mic for live transcription
-                  </span>
-                )}
-                {transcripts.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setTranscripts([])}
-                    className="ml-auto rounded-lg px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900"
-                  >
-                    Clear history
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {isActive && micStatus === "streaming" && (
+                    <span className="flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                      <Mic className="h-3.5 w-3.5" /> Mic active
+                    </span>
+                  )}
+                  {isActive && micStatus === "denied" && (
+                    <span className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700">
+                      <MicOff className="h-3.5 w-3.5" /> Allow mic for live transcription
+                    </span>
+                  )}
+                  {transcripts.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setTranscripts([])}
+                      className="rounded-lg px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+                    >
+                      Clear history
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="max-h-80 min-h-[140px] overflow-y-auto px-5 py-6">
                 {(isActive || isEnded || transcripts.length > 0) ? (
@@ -761,13 +951,13 @@ export function DemoDialerContent({ callState }: Props) {
                   <div className="space-y-4 px-5 py-6">
                     <div>
                       <p className="text-sm font-medium text-gray-700">Compliance Score</p>
-                      <p className="text-2xl font-bold text-gray-900">{Math.round((satisfiedRules.length / COMPLIANCE_RULE_IDS.length) * 100)}%</p>
+                      <p className="text-2xl font-bold text-gray-900">{compliancePercentage}%</p>
                       <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-gray-200">
                         <div
-                          className="h-full rounded-full transition-all"
+                          className="h-full rounded-full transition-all duration-300"
                           style={{
-                            width: `${(satisfiedRules.length / COMPLIANCE_RULE_IDS.length) * 100}%`,
-                            backgroundColor: satisfiedRules.length === COMPLIANCE_RULE_IDS.length ? "rgb(16 185 129)" : satisfiedRules.length > 0 ? "rgb(234 179 8)" : "rgb(239 68 68)",
+                            width: `${Math.min(100, Math.max(0, compliancePercentage))}%`,
+                            backgroundColor: compliancePercentage >= 100 ? "rgb(16 185 129)" : compliancePercentage > 0 ? "rgb(234 179 8)" : "rgb(239 68 68)",
                           }}
                         />
                       </div>
@@ -784,6 +974,24 @@ export function DemoDialerContent({ callState }: Props) {
                         </div>
                       ))}
                     </div>
+                    {violatedRules.length > 0 && (
+                      <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3">
+                        <p className="flex items-center gap-2 text-sm font-semibold text-red-800">
+                          <AlertTriangle className="h-4 w-4" />
+                          Prohibited language detected
+                        </p>
+                        <ul className="mt-2 space-y-1 text-sm text-red-700">
+                          {violatedRules.map((v, i) => (
+                            <li key={i}>
+                              {v.name}
+                              {v.matchedIn && (
+                                <span className="ml-1 text-xs text-red-600">(in {v.matchedIn})</span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </div>
                 </section>
 
@@ -856,7 +1064,7 @@ export function DemoDialerContent({ callState }: Props) {
                 </span>
                 <h2 className="text-base font-semibold text-gray-900">Compliance</h2>
                 <span className="ml-auto text-sm font-medium text-gray-500">
-                  {Math.round((satisfiedRules.length / COMPLIANCE_RULE_IDS.length) * 100)}%
+                  {compliancePercentage}%
                 </span>
               </div>
               <ul className="space-y-3 px-5 py-6">
@@ -872,6 +1080,19 @@ export function DemoDialerContent({ callState }: Props) {
                     </span>
                   </li>
                 ))}
+                {violatedRules.length > 0 && (
+                  <li className="rounded-lg border border-red-200 bg-red-50 p-3">
+                    <p className="flex items-center gap-2 text-sm font-semibold text-red-800">
+                      <AlertTriangle className="h-4 w-4" />
+                      Prohibited language
+                    </p>
+                    <ul className="mt-1 space-y-0.5 text-xs text-red-700">
+                      {violatedRules.map((v, i) => (
+                        <li key={i}>{v.name}</li>
+                      ))}
+                    </ul>
+                  </li>
+                )}
               </ul>
             </section>
 
@@ -927,9 +1148,18 @@ export function DemoDialerContent({ callState }: Props) {
                     onClick={async () => {
                       if (currentCallId) {
                         try {
+                          const violationsPayload =
+                            violatedRules.length > 0 && violatedRules.some((v) => v.id)
+                              ? violatedRules
+                                  .filter((v): v is typeof v & { id: string } => !!v.id)
+                                  .map((v) => ({ ruleId: v.id, violationType: v.name }))
+                              : undefined;
+                          const violationsSource = complianceEvaluationType === "incall" ? "voice" : "simulation";
                           await api.updateCall(currentCallId, {
                             callOutcome: callOutcome || null,
                             callNotes: callNotes || null,
+                            violations: violationsPayload,
+                            violationsSource,
                           });
                         } catch {
                           // Ignore save errors

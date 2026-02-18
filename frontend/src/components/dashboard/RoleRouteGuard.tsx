@@ -8,15 +8,21 @@ import { canAccessPath, getDashboardRedirectForRole } from "@/lib/roles";
 export function RoleRouteGuard({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { platformRole, loading } = useUser();
+  const { platformRole, loading, refreshRole } = useUser();
 
   useEffect(() => {
     if (loading) return;
     if (!pathname?.startsWith("/dashboard")) return;
-    if (!canAccessPath(pathname, platformRole)) {
-      router.replace(getDashboardRedirectForRole(platformRole));
-    }
-  }, [pathname, platformRole, loading, router]);
+
+    const check = async () => {
+      const freshRole = await refreshRole();
+      if (!canAccessPath(pathname, freshRole)) {
+        router.replace(getDashboardRedirectForRole(freshRole));
+      }
+    };
+
+    check();
+  }, [pathname, loading, router, refreshRole]);
 
   return <>{children}</>;
 }
