@@ -381,18 +381,18 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   });
 
   /** Auto-start browser speech recognition when in a call with mic streaming so user gets live transcript without clicking the button (works even when backend has no Deepgram). */
+  const inCall = callState === "in_progress";
+  const shouldListen = inCall && micStatus === "streaming" && !!currentCallId && !!send && wsStatus === "open";
   useEffect(() => {
-    const inCall = callState === "in_progress";
-    const shouldListen = inCall && micStatus === "streaming" && !!currentCallId && !!send && wsStatus === "open";
     if (!shouldListen) {
-      if (isListening) stopListening();
+      stopListening();
       return;
     }
-    if (!isListening) startListening();
+    startListening();
     return () => {
       stopListening();
     };
-  }, [callState, micStatus, currentCallId, send, wsStatus, isListening]);
+  }, [shouldListen]);
 
   useEffect(() => {
     if (callState === "in_progress") {
@@ -507,6 +507,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   };
 
   const startListening = () => {
+    if (recognitionRef.current) return; // already running
     const SR = typeof window !== "undefined" && ((window as unknown as { SpeechRecognition?: new () => unknown }).SpeechRecognition || (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition);
     if (!SR) return;
     const recognition = new (SR as new () => { start: () => void; stop: () => void; continuous: boolean; interimResults: boolean; lang: string; onresult: (e: { results: Array<{ isFinal: boolean; 0?: { transcript?: string } }> }) => void; onend: () => void; onerror: () => void })();
