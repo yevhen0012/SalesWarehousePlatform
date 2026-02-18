@@ -134,7 +134,7 @@ export class ComplianceController {
   }
 
   @Post('simulate')
-  @PlatformRoles('admin', 'super_admin')
+  @PlatformRoles('admin', 'super_admin', 'rep')
   async simulateTranscript(
     @CurrentUser() user: JWTPayload,
     @Body() body: { repTranscript?: string; customerTranscript?: string },
