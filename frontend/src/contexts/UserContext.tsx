@@ -17,6 +17,8 @@ type UserContextValue = {
   platformRole: PlatformRole;
   loading: boolean;
   refetch: () => Promise<void>;
+  /** Fetches fresh user/role without setting loading—for per-route role checks */
+  refreshRole: () => Promise<PlatformRole>;
 };
 
 const UserContext = createContext<UserContextValue | null>(null);
@@ -38,6 +40,18 @@ export function UserProvider({ children }: { children: ReactNode }) {
       setData({ user: null, orgs: [] });
     } finally {
       setLoading(false);
+    }
+  }, []);
+
+  /** Fetches fresh user/role without setting loading—for per-route role checks after admin changes */
+  const refreshRole = useCallback(async (): Promise<PlatformRole> => {
+    try {
+      const res = await api.getMe();
+      setData(res);
+      return res?.user?.platformRole ?? "rep";
+    } catch {
+      setData({ user: null, orgs: [] });
+      return "rep";
     }
   }, []);
 
@@ -75,8 +89,9 @@ export function UserProvider({ children }: { children: ReactNode }) {
       platformRole: data.user?.platformRole ?? "rep",
       loading,
       refetch,
+      refreshRole,
     }),
-    [data, loading, refetch]
+    [data, loading, refetch, refreshRole]
   );
 
   return <UserContext.Provider value={value}>{children}</UserContext.Provider>;

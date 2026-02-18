@@ -36,6 +36,7 @@ import {
   Activity,
   Share2,
   ShieldCheck,
+  AlertTriangle,
   X,
   UserCog,
   PanelLeftClose,
@@ -86,6 +87,8 @@ const trainingSubNav: SubNavItem[] = [
 
 const complianceSubNav: SubNavItem[] = [
   { href: "/dashboard/compliance", label: "Overview", icon: LayoutDashboard },
+  { href: "/dashboard/compliance/rules", label: "Rules", icon: ShieldCheck },
+  { href: "/dashboard/compliance/violations", label: "Violations", icon: AlertTriangle },
   { href: "/dashboard/compliance/tpi-dnc", label: "TPI & DNC Checker", icon: CheckCircle },
 ];
 
@@ -137,13 +140,25 @@ export function DashboardSidebar({ mobileOpen = false, onMobileClose }: Dashboar
     } catch {}
   }, []);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
-    Talent: true,
+    Talent: false,
     Campaigns: false,
     "Call Center": false,
     Training: false,
     Compliance: false,
     Analytics: false,
   });
+
+  // Keep parent menu open when a submenu item is selected
+  useEffect(() => {
+    const parent = mainNav.find(
+      (item) =>
+        item.subItems.length > 0 &&
+        (pathname === item.href || item.subItems.some((s) => pathname === s.href || pathname.startsWith(s.href + "/")))
+    );
+    if (parent) {
+      setExpanded((prev) => (prev[parent.label] ? prev : { ...prev, [parent.label]: true }));
+    }
+  }, [pathname]);
 
   function handleLogout() {
     clearAllCaches();
