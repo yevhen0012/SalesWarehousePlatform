@@ -2,16 +2,19 @@
 
 import { useState } from "react";
 import { useUser } from "@/contexts/UserContext";
+import { hasPermission } from "@/lib/roles";
 import { OrgsTab } from "./OrgsTab";
 import { UsersTab } from "./UsersTab";
+import { RolesPermissionsTab } from "./RolesPermissionsTab";
 import { Shield } from "lucide-react";
 
-type TabId = "orgs" | "users";
+type TabId = "orgs" | "users" | "roles-permissions";
 
 export default function ManagementPage() {
-  const { platformRole } = useUser();
+  const { platformRole, permissions } = useUser();
   const [tab, setTab] = useState<TabId>("orgs");
   const showUsersTab = platformRole === "super_admin";
+  const showRolesPermissionsTab = hasPermission(permissions, "management:access") || hasPermission(permissions, "admin:users");
 
   return (
     <div className="mx-auto w-full max-w-7xl p-4 sm:p-6 lg:p-8">
@@ -62,11 +65,25 @@ export default function ManagementPage() {
               >
                 User Management
               </button>
+              {/* {showRolesPermissionsTab && (
+                <button
+                  type="button"
+                  onClick={() => setTab("roles-permissions")}
+                  className={`whitespace-nowrap border-b-2 py-4 text-sm font-medium transition-colors ${
+                    tab === "roles-permissions"
+                      ? "border-emerald-500 text-emerald-600 dark:text-emerald-400"
+                      : "border-transparent text-zinc-500 hover:border-zinc-300 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300"
+                  }`}
+                >
+                  Roles & Permissions
+                </button>
+              )} */}
             </nav>
           </div>
 
           <div className="mt-8">
             {tab === "orgs" && <OrgsTab />}
+            {tab === "roles-permissions" && showRolesPermissionsTab && <RolesPermissionsTab />}
             {tab === "users" && (
               showUsersTab ? (
                 <UsersTab />

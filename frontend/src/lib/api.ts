@@ -17,6 +17,8 @@ export type AuthUser = {
   /** Primary org (profile.organizationId). Used for settings and org-scoped data. */
   organizationId?: string | null;
   organization?: { id: string; name: string; slug: string } | null;
+  /** Permission keys for this user's role (expandable RBAC). */
+  permissions?: string[];
 };
 
 export type LoginResponse = { user: AuthUser; token: string };
@@ -33,6 +35,23 @@ export type PlatformRole = "rep" | "admin" | "super_admin";
 export type MeResponse = {
   user: AuthUser | null;
   orgs: { id: string; name: string; slug: string; role: OrgRole }[];
+};
+
+export type AdminPermission = {
+  id: string;
+  key: string;
+  name: string;
+  description?: string | null;
+  category?: string | null;
+};
+
+export type AdminRoleWithPermissions = {
+  id: string;
+  key: string;
+  name: string;
+  description?: string | null;
+  permissionKeys: string[];
+  permissions: Array<{ id: string; key: string; name: string; category?: string | null }>;
 };
 
 export type OrgResponse = { id: string; name: string; slug: string; role?: OrgRole };
@@ -344,6 +363,62 @@ export const api = {
     users: { id: string; email?: string; full_name?: string; platform_role: PlatformRole; provider?: string; active?: boolean }[];
   }> {
     return request(`/admin/users`, { auth: true });
+  },
+
+  /** List all permissions (admin/super_admin). Optional category filter. */
+  async getAdminPermissions(category?: string): Promise<AdminPermission[]> {
+    const q = category ? `?category=${encodeURIComponent(category)}` : "";
+    return request(`/admin/permissions${q}`, { auth: true });
+  },
+
+  /** List all roles with their permission keys (admin/super_admin). */
+  async getAdminRoles(): Promise<AdminRoleWithPermissions[]> {
+    return request(`/admin/roles`, { auth: true });
+  },
+
+  /** Create a new permission. */
+  async createPermission(data: { key: string; name: string; description?: string; category?: string }): Promise<AdminPermission> {
+    return request("/admin/permissions", { method: "POST", body: JSON.stringify(data), auth: true });
+  },
+
+  /** Create a new role. */
+  async createRole(data: { key: string; name: string; description?: string }): Promise<{ id: string; key: string; name: string; description?: string | null }> {
+    return request("/admin/roles", { method: "POST", body: JSON.stringify(data), auth: true });
+  },
+
+  /** Assign permissions to a role (replaces existing). */
+  async setRolePermissions(roleId: string, permissionIds: string[]): Promise<AdminRoleWithPermissions> {
+    return request(`/admin/roles/${roleId}/permissions`, {
+      method: "PATCH",
+      body: JSON.stringify({ permissionIds }),
+      auth: true,
+    });
+  },
+
+  /** Update a permission (name, description, category). */
+  async updatePermission(
+    id: string,
+    data: { name?: string; description?: string; category?: string }
+  ): Promise<AdminPermission> {
+    return request(`/admin/permissions/${id}`, { method: "PATCH", body: JSON.stringify(data), auth: true });
+  },
+
+  /** Delete a permission. */
+  async deletePermission(id: string): Promise<{ ok: boolean }> {
+    return request(`/admin/permissions/${id}`, { method: "DELETE", auth: true });
+  },
+
+  /** Update a role (name, description). */
+  async updateRole(
+    id: string,
+    data: { name?: string; description?: string }
+  ): Promise<{ id: string; key: string; name: string; description?: string | null }> {
+    return request(`/admin/roles/${id}`, { method: "PATCH", body: JSON.stringify(data), auth: true });
+  },
+
+  /** Delete a role. Cannot delete built-in roles (rep, admin, super_admin). */
+  async deleteRole(id: string): Promise<{ ok: boolean }> {
+    return request(`/admin/roles/${id}`, { method: "DELETE", auth: true });
   },
 
   /** Remove user (super_admin only). Deletes user and profile. */

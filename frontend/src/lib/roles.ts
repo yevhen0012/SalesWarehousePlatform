@@ -1,5 +1,25 @@
 import type { PlatformRole } from "./api";
 
+/** Check if user has a specific permission (from user.permissions). Super Admin has all. */
+export function hasPermission(
+  userPermissions: string[] | null | undefined,
+  permissionKey: string
+): boolean {
+  if (!userPermissions) return false;
+  if (userPermissions.includes("super_admin:all")) return true;
+  return userPermissions.includes(permissionKey);
+}
+
+/** Check if user has any of the given permission keys */
+export function hasAnyPermission(
+  userPermissions: string[] | null | undefined,
+  permissionKeys: string[]
+): boolean {
+  if (!userPermissions) return false;
+  if (userPermissions.includes("super_admin:all")) return true;
+  return permissionKeys.some((k) => userPermissions.includes(k));
+}
+
 /** Display labels for platform roles */
 export const PLATFORM_ROLE_LABELS: Record<PlatformRole, string> = {
   rep: "User (Rep)",
@@ -139,9 +159,83 @@ export function getMinRoleForPath(pathname: string): PlatformRole | null {
 
 /**
  * Returns true if the user's role can access the given path.
+ * Uses permission-based check when permissions are provided and path has a required permission.
  */
-export function canAccessPath(pathname: string, userRole: PlatformRole | null | undefined): boolean {
+export function canAccessPath(
+  pathname: string,
+  userRole: PlatformRole | null | undefined,
+  userPermissions?: string[] | null
+): boolean {
+  const requiredPermission = getPermissionForPath(pathname);
+  if (requiredPermission && userPermissions) {
+    return hasPermission(userPermissions, requiredPermission);
+  }
   const minRole = getMinRoleForPath(pathname);
   if (!minRole) return true;
   return hasPlatformRole(userRole, minRole);
+}
+
+/**
+ * HOW TO SET / REMOVE ACCESS PER PAGE OR FEATURE
+ * -----------------------------------------------
+ * 1. Each dashboard path is mapped below to a permission key (e.g. compliance:view).
+ * 2. Users get permissions from their ROLE (Profile.platformRole → Role by key → Role's permissions).
+ * 3. Sidebar shows only nav items whose path's permission the user has; route guard blocks access otherwise.
+ *
+ * TO GRANT ACCESS to a page/feature for a role:
+ *   - In Management → Roles & Permissions, expand the role → Assign permissions → check the permission for that page → Save.
+ * TO REVOKE ACCESS: Same place, uncheck the permission → Save.
+ *
+ * TO ADD A NEW PAGE/FEATURE:
+ *   - Add an entry here: path → permission key (e.g. "/dashboard/reports": "reports:view").
+ *   - Create the permission in the DB if new (Management → Create new permission; key e.g. "reports:view").
+ *   - Add the nav item in DashboardSidebar (mainNav or subItems) with the same href.
+ *   - Assign the permission to the roles that should see it (Assign permissions for each role).
+ *
+ * TO GATE A FEATURE (not a full page): Use hasPermission(permissions, "permission:key") in the component.
+ */
+const PATH_PERMISSION: Record<string, string> = {
+  "/dashboard": "dashboard:view",
+  "/dashboard/rep-portal": "rep_portal:access",
+  "/dashboard/settings": "settings:view",
+  "/dashboard/command-center": "command_center:access",
+  "/dashboard/metrics": "metrics:view",
+  "/dashboard/talent": "talent:view",
+  "/dashboard/clients": "clients:view",
+  "/dashboard/quote-approvals": "quote_approvals:view",
+  "/dashboard/campaigns": "campaigns:view",
+  "/dashboard/call-center": "call_center:view",
+  "/dashboard/ai-coaching": "ai_coaching:view",
+  "/dashboard/ai-lead": "ai_lead:view",
+  "/dashboard/training": "training:view",
+  "/dashboard/compliance": "compliance:view",
+  "/dashboard/quality-assurance": "quality_assurance:view",
+  "/dashboard/analytics": "analytics:view",
+  "/dashboard/knowledge-base": "knowledge_base:view",
+  "/dashboard/social-feed": "social_feed:view",
+  "/dashboard/management": "management:access",
+  "/dashboard/orgs": "management:access",
+  "/dashboard/admin": "super_admin:all",
+  "/dashboard/users": "admin:users",
+};
+
+/**
+ * Returns the permission key required for a path, or null if path uses role-only.
+ */
+export function getPermissionForPath(pathname: string): string | null {
+  const normalized = pathname.replace(/\/+$/, "") || "/dashboard";
+  const exact = PATH_PERMISSION[normalized];
+  if (exact) return exact;
+  const prefix = Object.keys(PATH_PERMISSION).find(
+    (p) => normalized === p || normalized.startsWith(p + "/")
+  );
+  return prefix ? PATH_PERMISSION[prefix] ?? null : null;
+}
+
+/** Paths that require a given permission (for display in Management). */
+export function getPathsForPermission(permissionKey: string): string[] {
+  return Object.entries(PATH_PERMISSION)
+    .filter(([, perm]) => perm === permissionKey)
+    .map(([path]) => path)
+    .sort();
 }

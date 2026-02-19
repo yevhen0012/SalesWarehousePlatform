@@ -1,6 +1,7 @@
 import { Controller, Get, UnauthorizedException, UseGuards } from '@nestjs/common';
 import type { Organization } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { PermissionsService } from '../permissions/permissions.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/user.decorator';
 import { JWTPayload } from '../common/types';
@@ -8,7 +9,10 @@ import { JWTPayload } from '../common/types';
 @Controller('me')
 @UseGuards(JwtAuthGuard)
 export class MeController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly permissions: PermissionsService,
+  ) {}
 
   @Get()
   async getMe(@CurrentUser() user: JWTPayload) {
@@ -58,6 +62,8 @@ export class MeController {
             slug: m.org.slug,
             role: m.role,
           }));
+    const permissions = await this.permissions.getPermissionKeysForRole(platformRole as 'rep' | 'admin' | 'super_admin');
+
     return {
       user: {
         id: user.sub,
@@ -67,6 +73,7 @@ export class MeController {
         avatarUrl,
         organizationId,
         organization,
+        permissions,
       },
       orgs,
     };
