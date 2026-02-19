@@ -6,6 +6,7 @@ import {
   Delete,
   Param,
   Body,
+  Query,
   UseGuards,
   BadRequestException,
   ForbiddenException,
@@ -13,6 +14,7 @@ import {
 import type { Profile } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from '../auth/auth.service';
+import { PermissionsService } from '../permissions/permissions.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { PlatformRoleGuard } from '../common/guards/platform-role.guard';
 import { PlatformRoles } from '../common/decorators/platform-roles.decorator';
@@ -27,6 +29,7 @@ export class AdminController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
+    private readonly permissions: PermissionsService,
     private readonly wsGateway: WsGateway,
   ) {}
 
@@ -90,6 +93,92 @@ export class AdminController {
       prisma.user.deleteMany({ where: { id: userId } }),
     ]);
     return { ok: true };
+  }
+
+  @Get('permissions')
+  @PlatformRoles('admin', 'super_admin')
+  async listPermissions(@Query('category') category?: string) {
+    return this.permissions.listPermissions(category ?? undefined);
+  }
+
+  @Get('roles')
+  @PlatformRoles('admin', 'super_admin')
+  async listRolesWithPermissions() {
+    return this.permissions.listRolesWithPermissions();
+  }
+
+  @Post('permissions')
+  @PlatformRoles('admin', 'super_admin')
+  async createPermission(
+    @Body()
+    body: { key: string; name: string; description?: string; category?: string },
+  ) {
+    return this.permissions.createPermission({
+      key: body.key,
+      name: body.name,
+      description: body.description ?? null,
+      category: body.category ?? null,
+    });
+  }
+
+  @Post('roles')
+  @PlatformRoles('admin', 'super_admin')
+  async createRole(
+    @Body()
+    body: { key: string; name: string; description?: string },
+  ) {
+    return this.permissions.createRole({
+      key: body.key,
+      name: body.name,
+      description: body.description ?? null,
+    });
+  }
+
+  @Patch('roles/:id/permissions')
+  @PlatformRoles('admin', 'super_admin')
+  async setRolePermissions(
+    @Param('id') id: string,
+    @Body() body: { permissionIds: string[] },
+  ) {
+    const permissionIds = Array.isArray(body?.permissionIds) ? body.permissionIds : [];
+    return this.permissions.setRolePermissions(id, permissionIds);
+  }
+
+  @Patch('permissions/:id')
+  @PlatformRoles('admin', 'super_admin')
+  async updatePermission(
+    @Param('id') id: string,
+    @Body() body: { name?: string; description?: string; category?: string },
+  ) {
+    return this.permissions.updatePermission(id, {
+      name: body.name,
+      description: body.description ?? null,
+      category: body.category ?? null,
+    });
+  }
+
+  @Delete('permissions/:id')
+  @PlatformRoles('admin', 'super_admin')
+  async deletePermission(@Param('id') id: string) {
+    return this.permissions.deletePermission(id);
+  }
+
+  @Patch('roles/:id')
+  @PlatformRoles('admin', 'super_admin')
+  async updateRole(
+    @Param('id') id: string,
+    @Body() body: { name?: string; description?: string },
+  ) {
+    return this.permissions.updateRole(id, {
+      name: body.name,
+      description: body.description ?? null,
+    });
+  }
+
+  @Delete('roles/:id')
+  @PlatformRoles('admin', 'super_admin')
+  async deleteRole(@Param('id') id: string) {
+    return this.permissions.deleteRole(id);
   }
 
   @Post('invite-user')

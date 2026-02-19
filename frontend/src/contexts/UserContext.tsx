@@ -15,10 +15,12 @@ type UserContextValue = {
   user: MeResponse["user"];
   orgs: MeResponse["orgs"];
   platformRole: PlatformRole;
+  /** Permission keys for this user's role (expandable RBAC). */
+  permissions: string[];
   loading: boolean;
   refetch: () => Promise<void>;
-  /** Fetches fresh user/role without setting loading—for per-route role checks */
-  refreshRole: () => Promise<PlatformRole>;
+  /** Fetches fresh user/role/permissions without setting loading—for per-route checks */
+  refreshRole: () => Promise<{ role: PlatformRole; permissions: string[] }>;
 };
 
 const UserContext = createContext<UserContextValue | null>(null);
@@ -43,15 +45,18 @@ export function UserProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  /** Fetches fresh user/role without setting loading—for per-route role checks after admin changes */
-  const refreshRole = useCallback(async (): Promise<PlatformRole> => {
+  /** Fetches fresh user/role/permissions without setting loading—for per-route checks after admin changes */
+  const refreshRole = useCallback(async (): Promise<{ role: PlatformRole; permissions: string[] }> => {
     try {
       const res = await api.getMe();
       setData(res);
-      return res?.user?.platformRole ?? "rep";
+      return {
+        role: res?.user?.platformRole ?? "rep",
+        permissions: res?.user?.permissions ?? [],
+      };
     } catch {
       setData({ user: null, orgs: [] });
-      return "rep";
+      return { role: "rep", permissions: [] };
     }
   }, []);
 
@@ -87,6 +92,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
       user: data.user,
       orgs: data.orgs,
       platformRole: data.user?.platformRole ?? "rep",
+      permissions: data.user?.permissions ?? [],
       loading,
       refetch,
       refreshRole,

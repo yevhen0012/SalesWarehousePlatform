@@ -45,7 +45,7 @@ import {
 import { useState, useEffect, useRef } from "react";
 import { useUser } from "@/contexts/UserContext";
 import { cn } from "@/lib/utils";
-import { hasPlatformRole, getPlatformRoleLabel } from "@/lib/roles";
+import { hasPlatformRole, getPlatformRoleLabel, hasPermission, getPermissionForPath } from "@/lib/roles";
 import { clearAllCaches, type PlatformRole } from "@/lib/api";
 
 type SubNavItem = { href: string; label: string; icon: React.ComponentType<{ className?: string }> };
@@ -130,7 +130,7 @@ const SIDEBAR_COLLAPSED_KEY = "dashboard-sidebar-collapsed";
 export function DashboardSidebar({ mobileOpen = false, onMobileClose }: DashboardSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, platformRole, orgs } = useUser();
+  const { user, platformRole, permissions, orgs } = useUser();
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
@@ -251,6 +251,8 @@ export function DashboardSidebar({ mobileOpen = false, onMobileClose }: Dashboar
         <ul className="space-y-0.5 px-2">
           {mainNav
             .filter((item) => {
+              const perm = getPermissionForPath(item.href);
+              if (perm && permissions?.length) return hasPermission(permissions, perm);
               const minRole = item.minRole ?? "rep";
               return hasPlatformRole(platformRole ?? null, minRole);
             })
