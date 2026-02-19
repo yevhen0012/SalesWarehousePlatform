@@ -65,7 +65,7 @@ export default function ManagementPage() {
               >
                 User Management
               </button>
-              {showRolesPermissionsTab && (
+              {/* {showRolesPermissionsTab && (
                 <button
                   type="button"
                   onClick={() => setTab("roles-permissions")}
@@ -77,7 +77,7 @@ export default function ManagementPage() {
                 >
                   Roles & Permissions
                 </button>
-              )}
+              )} */}
             </nav>
           </div>
 
