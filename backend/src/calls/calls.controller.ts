@@ -8,6 +8,7 @@ import {
   Patch,
   UseGuards,
   UnauthorizedException,
+  BadRequestException,
 } from '@nestjs/common';
 import { Readable } from 'stream';
 import { Res } from '@nestjs/common';
@@ -64,6 +65,28 @@ export class CallsController {
     }
 
     return { ok: false, message: 'Unhandled event' };
+  }
+
+  /**
+   * POST /calls/ring-out
+   * Authenticated: place a real RingCentral outbound call (RingOut), create a call record, and return it.
+   * Body: { to: string, from?: string }. "to" is the number to dial; "from" is optional (uses extension default).
+   */
+  @Post('ring-out')
+  @UseGuards(JwtAuthGuard)
+  async ringOut(
+    @CurrentUser() user: JWTPayload,
+    @Body() body: { to: string; from?: string },
+  ) {
+    if (!user?.sub) throw new UnauthorizedException('Authentication required');
+    if (!body?.to?.trim()) throw new BadRequestException('Phone number (to) is required');
+    const ringOut = await this.ringCentral.makeRingOut(user.sub, body.to.trim(), body.from?.trim());
+    const call = await this.calls.create({
+      userId: user.sub,
+      organizationId: user.orgId ?? null,
+      ringcentralCallId: ringOut.id || null,
+    });
+    return { id: call.id, ringcentralCallId: ringOut.id, status: ringOut.status };
   }
 
   /**

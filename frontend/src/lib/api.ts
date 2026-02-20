@@ -455,6 +455,19 @@ export const api = {
     });
   },
 
+  /**
+   * Place a real RingCentral outbound call (RingOut) and create a call record.
+   * Rings the user's RingCentral number and the destination, then connects them.
+   * Returns the new call id and RingCentral call status.
+   */
+  async startRingOutCall(to: string, from?: string): Promise<{ id: string; ringcentralCallId?: string; status?: string }> {
+    return request<{ id: string; ringcentralCallId?: string; status?: string }>("/calls/ring-out", {
+      method: "POST",
+      body: JSON.stringify({ to: to.trim(), from: from?.trim() || undefined }),
+      auth: true,
+    });
+  },
+
   /** End a call (updates duration, compliance score, and transcript). Violations are saved only via Save Call. */
   async endCall(
     callId: string,
