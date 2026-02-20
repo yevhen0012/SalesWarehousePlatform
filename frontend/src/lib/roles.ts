@@ -122,6 +122,7 @@ const ROUTE_MIN_ROLE: Record<string, PlatformRole> = {
   "/dashboard": "rep",
   "/dashboard/rep-portal": "rep",
   "/dashboard/settings": "rep",
+  "/dashboard/call-center": "rep",
 };
 
 const ADMIN_ROUTE_PREFIXES = [
@@ -131,7 +132,6 @@ const ADMIN_ROUTE_PREFIXES = [
   "/dashboard/clients",
   "/dashboard/quote-approvals",
   "/dashboard/campaigns",
-  "/dashboard/call-center",
   "/dashboard/ai-coaching",
   "/dashboard/ai-lead",
   "/dashboard/training",

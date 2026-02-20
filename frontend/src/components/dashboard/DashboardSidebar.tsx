@@ -107,7 +107,7 @@ const mainNav: NavItem[] = [
   { href: "/dashboard/clients", label: "Clients", icon: Building2, subItems: [], minRole: "admin" },
   { href: "/dashboard/quote-approvals", label: "Quote Approvals", icon: FileCheck, subItems: [], minRole: "admin" },
   { href: "/dashboard/campaigns", label: "Campaigns", icon: Megaphone, subItems: campaignsSubNav, minRole: "admin" },
-  { href: "/dashboard/call-center", label: "Call Center", icon: Phone, subItems: callCenterSubNav, minRole: "admin" },
+  { href: "/dashboard/call-center", label: "Call Center", icon: Phone, subItems: callCenterSubNav, minRole: "rep" },
   { href: "/dashboard/ai-coaching", label: "AI Coaching", icon: Brain, subItems: [], minRole: "admin" },
   { href: "/dashboard/ai-lead", label: "AI Lead Engagement", icon: Bolt, subItems: [], minRole: "admin" },
   { href: "/dashboard/training", label: "Training", icon: GraduationCap, subItems: trainingSubNav, minRole: "admin" },
@@ -252,9 +252,10 @@ export function DashboardSidebar({ mobileOpen = false, onMobileClose }: Dashboar
           {mainNav
             .filter((item) => {
               const perm = getPermissionForPath(item.href);
-              if (perm && permissions?.length) return hasPermission(permissions, perm);
               const minRole = item.minRole ?? "rep";
-              return hasPlatformRole(platformRole ?? null, minRole);
+              const hasRole = hasPlatformRole(platformRole ?? null, minRole);
+              if (perm && permissions?.length) return hasPermission(permissions, perm) || hasRole;
+              return hasRole;
             })
             .map((item) => {
             const hasSub = item.subItems.length > 0;
