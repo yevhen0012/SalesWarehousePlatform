@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Mic,
   CheckCircle2,
@@ -13,11 +13,16 @@ import {
   ClipboardCheck,
   MessageSquare,
   AlertTriangle,
+  Phone,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 import { useWebSocket } from "@/lib/websocket";
 import { speakAndTranscribe } from "@/lib/speakAndTranscribe";
-import { api } from "@/lib/api";
+import { api, type CallWithTranscripts } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
+import { useUser } from "@/contexts/UserContext";
+import { hasPlatformRole } from "@/lib/roles";
 
 export type TranscriptEntry = {
   id: string;
@@ -52,9 +57,22 @@ export function RepPortal() {
   const simulateIndexRef = useRef(0);
   const transcriptEndRef = useRef<HTMLDivElement>(null);
   const sendRef = useRef<(d: string | object) => void>(() => {});
+  const [callLogs, setCallLogs] = useState<CallWithTranscripts[]>([]);
+  const [callLogsLoading, setCallLogsLoading] = useState(true);
+  const [expandedCallId, setExpandedCallId] = useState<string | null>(null);
+  const { platformRole } = useUser();
 
   useEffect(() => {
     api.getWsToken().then((r) => setWsToken(r.token)).catch(() => setWsToken(null));
+  }, []);
+
+  useEffect(() => {
+    setCallLogsLoading(true);
+    api
+      .getCalls(50)
+      .then(setCallLogs)
+      .catch(() => setCallLogs([]))
+      .finally(() => setCallLogsLoading(false));
   }, []);
 
   const handleMessage = useCallback((data: unknown) => {
@@ -310,6 +328,146 @@ export function RepPortal() {
                     </div>
                   )}
                 </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-8">
+            <div className="rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+                  <Phone className="h-4 w-4 text-emerald-500" />
+                  Call logs
+                </h2>
+                <span className="text-xs text-zinc-500">
+                  {hasPlatformRole(platformRole ?? null, "admin")
+                    ? "Your org’s calls"
+                    : "Your calls"}
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                {callLogsLoading ? (
+                  <div className="flex items-center justify-center gap-2 py-12 text-sm text-zinc-500">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Loading…
+                  </div>
+                ) : callLogs.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                    No call logs yet.
+                  </p>
+                ) : (
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-zinc-200 bg-zinc-50/80 dark:border-zinc-800 dark:bg-zinc-800/50">
+                        <th className="w-8 px-4 py-2.5 font-medium text-zinc-600 dark:text-zinc-400" />
+                        <th className="px-4 py-2.5 font-medium text-zinc-600 dark:text-zinc-400">
+                          Started
+                        </th>
+                        <th className="px-4 py-2.5 font-medium text-zinc-600 dark:text-zinc-400">
+                          Duration
+                        </th>
+                        <th className="px-4 py-2.5 font-medium text-zinc-600 dark:text-zinc-400">
+                          Status
+                        </th>
+                        {hasPlatformRole(platformRole ?? null, "admin") && (
+                          <th className="px-4 py-2.5 font-medium text-zinc-600 dark:text-zinc-400">
+                            Rep
+                          </th>
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {callLogs.map((call) => {
+                        const started = call.startedAt
+                          ? new Date(call.startedAt).toLocaleString(undefined, {
+                              dateStyle: "short",
+                              timeStyle: "short",
+                            })
+                          : "—";
+                        const duration =
+                          call.duration != null
+                            ? `${Math.floor(call.duration / 60)}m ${call.duration % 60}s`
+                            : "—";
+                        const isExpanded = expandedCallId === call.id;
+                        const colCount = hasPlatformRole(platformRole ?? null, "admin") ? 5 : 4;
+                        return (
+                          <React.Fragment key={call.id}>
+                            <tr
+                              className="border-b border-zinc-100 transition-colors hover:bg-zinc-50/50 dark:border-zinc-800 dark:hover:bg-zinc-800/30"
+                            >
+                              <td className="px-4 py-2">
+                                {call.transcripts?.length ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedCallId(isExpanded ? null : call.id)
+                                    }
+                                    className="text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"
+                                    aria-label={isExpanded ? "Collapse" : "Expand transcript"}
+                                  >
+                                    {isExpanded ? (
+                                      <ChevronDown className="h-4 w-4" />
+                                    ) : (
+                                      <ChevronRight className="h-4 w-4" />
+                                    )}
+                                  </button>
+                                ) : null}
+                              </td>
+                              <td className="px-4 py-2.5 text-zinc-800 dark:text-zinc-200">
+                                {started}
+                              </td>
+                              <td className="px-4 py-2.5 text-zinc-600 dark:text-zinc-400">
+                                {duration}
+                              </td>
+                              <td className="px-4 py-2.5">
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                                    call.status === "completed"
+                                      ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                                      : "bg-amber-500/20 text-amber-600 dark:text-amber-400"
+                                  }`}
+                                >
+                                  {call.status}
+                                </span>
+                              </td>
+                              {hasPlatformRole(platformRole ?? null, "admin") && (
+                                <td className="px-4 py-2.5 text-zinc-600 dark:text-zinc-400">
+                                  {call.user
+                                    ? call.user.fullName || call.user.email || call.user.id
+                                    : call.userId}
+                                </td>
+                              )}
+                            </tr>
+                            {isExpanded && (call.transcripts?.length ?? 0) > 0 && (
+                              <tr className="border-b border-zinc-200 bg-zinc-50/80 dark:border-zinc-800 dark:bg-zinc-800/30">
+                                <td colSpan={colCount} className="px-4 py-3">
+                                  <p className="mb-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                                    Transcript
+                                  </p>
+                                  <ul className="max-h-40 space-y-1 overflow-y-auto text-sm">
+                                    {(call.transcripts ?? []).map((t) => (
+                                      <li
+                                        key={t.id}
+                                        className={
+                                          t.speaker === "rep"
+                                            ? "text-emerald-700 dark:text-emerald-300"
+                                            : "text-zinc-600 dark:text-zinc-400"
+                                        }
+                                      >
+                                        <span className="font-medium">{t.speaker}:</span>{" "}
+                                        {t.text}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
               </div>
             </div>
           </div>
