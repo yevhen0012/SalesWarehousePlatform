@@ -8,8 +8,6 @@ import { api } from "@/lib/api";
 
 const MEDIA_ACCESS_SHOWN_KEY = "dialer_media_access_shown";
 import {
-  Phone,
-  PhoneOff,
   Mic,
   MicOff,
   Pause,
@@ -37,6 +35,26 @@ import { toast } from "sonner";
  *  /dashboard/rep-portal/dialer/ended  = call ended (disposition)
  */
 export const DIALER_BASE = "/dashboard/rep-portal/dialer";
+
+/**
+ * RingCentral Embeddable widget — customization:
+ *
+ * 1) URL params (add to RC_WIDGET_PARAMS below):
+ *    - defaultCallWith: "browser" | "ringout" | "softphone" | "jupiter"
+ *    - enableFromNumberSetting: "1" = From number for browser calls
+ *    - showMyLocationNumbers: "1" = My Location in RingOut settings
+ *
+ * 2) postMessage API (from parent to iframe): e.g. call with
+ *    defaultCallWith via type "rc-calling-settings-update"; add custom
+ *    settings with "rc-adapter-register-third-party-service".
+ *    Docs: https://ringcentral.github.io/ringcentral-embeddable/
+ */
+const RC_EMBEDDABLE_BASE = "https://apps.ringcentral.com/integration/ringcentral-embeddable/latest/app.html";
+const RC_WIDGET_PARAMS = new URLSearchParams({
+  defaultCallWith: "ringout", // Use RingOut in widget: enter number and call — user's phone rings first, then destination
+  enableFromNumberSetting: "1",
+});
+const RC_WIDGET_SRC = `${RC_EMBEDDABLE_BASE}?${RC_WIDGET_PARAMS.toString()}`;
 
 const DIALER_SCENARIOS = [
   { id: "inbound", label: "Inbound Inquiry" },
@@ -208,7 +226,6 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   const [callStarting, setCallStarting] = useState(false);
   const [savedCall, setSavedCall] = useState<{ ringcentralCallId?: string | null } | null>(null);
   /** Number in "To" field (dialpad + manual input) */
-  const [dialNumber, setDialNumber] = useState("");
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement>(null);
 
@@ -298,18 +315,27 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   }, []);
 
   const oauthHandledRef = useRef(false);
-  // Handle OAuth callback and initial status — run once; avoid re-running on re-renders
+  // Handle OAuth callback: only show widget when backend confirms token is in DB (never trust URL alone)
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const isOAuthCallback = params.get("rc") === "connected";
     if (isOAuthCallback && !oauthHandledRef.current) {
       oauthHandledRef.current = true;
-      setRcConnected(true);
       setRcConnecting(false);
-      fetchRcStatus().finally(() => {
-        router.replace(DIALER_BASE, { scroll: false });
-      });
+      fetchRcStatus()
+        .then((connected) => {
+          setRcConnected(connected);
+          if (!connected) {
+            router.replace(`${DIALER_BASE}?error=ringcentral_token_not_saved`, { scroll: false });
+          }
+        })
+        .catch(() => setRcConnected(false))
+        .finally(() => {
+          if (!window.location.search.includes("error=")) {
+            router.replace(DIALER_BASE, { scroll: false });
+          }
+        });
     } else if (!isOAuthCallback) {
       fetchRcStatus();
     }
@@ -473,25 +499,6 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   }, [callState, currentCallId]);
 
   const goToCall = async () => {
-    const toNumber = dialNumber.trim();
-    if (rcConnected === true && toNumber) {
-      setCallStarting(true);
-      try {
-        const { id } = await api.startRingOutCall(toNumber);
-        setCallId(id);
-        router.push(`${DIALER_BASE}/call?callId=${id}`);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "Failed to place call";
-        toast.error(msg);
-      } finally {
-        setCallStarting(false);
-      }
-      return;
-    }
-    if (rcConnected === true && !toNumber) {
-      toast.error("Enter a number to dial");
-      return;
-    }
     setCallStarting(true);
     try {
       const { id } = await api.startCall();
@@ -658,22 +665,50 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
       )}
       <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Dialer</h1>
-          <p className="mt-1 text-sm text-gray-500">Practice calls with AI scenarios</p>
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Phone</h1>
+          <p className="mt-1 text-sm text-gray-500">Use the RingCentral widget below to dial and call. Your phone will ring first, then the destination (RingOut).</p>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,380px)_1fr]">
-          {/* RingCentral embeddable widget only */}
-          <section className={cardBase} aria-label="RingCentral">
-            <div className="flex h-[520px] w-full min-w-0 flex-col overflow-hidden rounded-xl">
-              <iframe
-                title="RingCentral"
-                src="https://apps.ringcentral.com/integration/ringcentral-embeddable/latest/app.html"
-                allow="microphone"
-                className="h-full w-full min-h-[480px] border-0"
-              />
-            </div>
-          </section>
+        <div className="grid min-h-[calc(100vh-12rem)] gap-6 lg:grid-cols-[minmax(0,380px)_1fr] lg:items-stretch">
+          {/* Left column: single RC widget card with RingOut + iframe + call features */}
+          <div className="flex min-h-0 flex-col gap-4 lg:h-full">
+            <section className={`${cardBase} flex min-h-0 flex-1 flex-col lg:h-full`} aria-label="Phone (RingCentral)">
+              {!showDialer && (
+                <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+                  <p className="text-sm font-medium text-gray-700">Connect RingCentral to make and receive calls</p>
+                  <p className="text-xs text-gray-500">Your access token is stored securely. The phone widget appears only after the backend confirms your token is saved.</p>
+                  {rcError && (
+                    <p className="rounded bg-red-50 px-3 py-2 text-xs text-red-800">{rcError}</p>
+                  )}
+                  <Button
+                    type="button"
+                    onClick={handleConnectRingCentral}
+                    disabled={rcConnecting}
+                    className="inline-flex items-center gap-2 bg-violet-600 text-white hover:bg-violet-700"
+                  >
+                    {rcConnecting ? (
+                      <>Connecting…</>
+                    ) : (
+                      <>
+                        <Link2 className="h-4 w-4" />
+                        Connect RingCentral
+                      </>
+                    )}
+                  </Button>
+                </div>
+              )}
+              {showDialer && (
+                <div className="flex min-h-[400px] flex-1 flex-col overflow-hidden rounded-xl">
+                    <iframe
+                      title="RingCentral"
+                      src={RC_WIDGET_SRC}
+                      allow="microphone; autoplay"
+                      className="h-full min-h-0 w-full flex-1 border-0"
+                    />
+                  </div>
+              )}
+            </section>
+          </div>
 
           <div className="flex flex-col gap-6">
             <section className={cardBase}>
@@ -974,7 +1009,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
 
       <a
         href="#"
-        className="fixed bottom-6 right-6 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-lg hover:from-violet-600 hover:to-indigo-700"
+        className="fixed bottom-6 right-6 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-lg hover:from-violet-600 hover:to-indigo-700 md:right-auto md:left-[17rem]"
         aria-label="Open chat"
       >
         <MessageCircle className="h-6 w-6" />

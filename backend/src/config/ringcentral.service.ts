@@ -159,16 +159,25 @@ export class RingCentralService {
   /**
    * Normalize a dial string to E.164-like form (digits only, optional + prefix).
    * US/NA: 10 digits -> +1xxxxxxxxxx; 11 digits starting with 1 -> +1xxxxxxxxxx.
+   * UK: leading 0 (e.g. 01254 936358) -> +44 and rest of digits.
    */
   private normalizeToE164(raw: string): string {
-    const digits = raw.replace(/\D/g, '');
+    let digits = raw.replace(/\D/g, '');
     if (digits.length === 10 && /^[2-9]/.test(digits)) {
       return `+1${digits}`;
     }
     if (digits.length === 11 && digits.startsWith('1')) {
       return `+${digits}`;
     }
-    if (digits.length > 0 && !digits.startsWith('+')) {
+    // UK domestic: leading 0 then 10 digits -> +44xxxxxxxxxx
+    if (digits.startsWith('0') && digits.length === 11) {
+      return `+44${digits.slice(1)}`;
+    }
+    // Strip leading zeros to avoid invalid +0... (e.g. 01234 -> +1234 or keep for short codes)
+    while (digits.length > 1 && digits.startsWith('0')) {
+      digits = digits.slice(1);
+    }
+    if (digits.length > 0) {
       return `+${digits}`;
     }
     return raw.trim() || digits;
@@ -184,20 +193,25 @@ export class RingCentralService {
     to: string,
     fromNumber?: string,
   ): Promise<{ id: string; status: string; uri?: string }> {
+    console.log('[RC RingOut] makeRingOut start', { userId, to, from: fromNumber ?? '(auto)' });
     let token = await this.getValidAccessToken(userId);
     if (!token) {
+      console.log('[RC RingOut] No valid token');
       throw new Error('RingCentral not connected or token expired. Please reconnect.');
     }
     let from = fromNumber?.trim();
     if (!from) {
       const numbers = await this.getExtensionPhoneNumbers(userId);
       from = numbers[0];
+      console.log('[RC RingOut] Using extension default from:', from);
     }
     if (!from) {
+      console.log('[RC RingOut] No from number found');
       throw new Error('No RingCentral phone number found for your extension. Add a number in RingCentral Admin.');
     }
     const toE164 = this.normalizeToE164(to);
     const fromE164 = from.startsWith('+') ? from : this.normalizeToE164(from);
+    console.log('[RC RingOut] E.164', { from: fromE164, to: toE164 });
     const base = env.ringcentralServer.replace(/\/$/, '');
     const url = `${base}/restapi/v1.0/account/~/extension/~/ring-out`;
     const body = JSON.stringify({
@@ -218,6 +232,7 @@ export class RingCentralService {
 
     let res = await doRequest(token);
     if (res.status === 401) {
+      console.log('[RC RingOut] 401, refreshing token and retrying');
       const newToken = await this.forceRefreshAccessToken(userId);
       if (newToken) {
         res = await doRequest(newToken);
@@ -225,6 +240,7 @@ export class RingCentralService {
     }
     if (!res.ok) {
       const text = await res.text();
+      console.log('[RC RingOut] RingCentral API error', res.status, text?.slice(0, 300));
       let errMsg = `RingOut failed (${res.status})`;
       try {
         const json = JSON.parse(text) as { message?: string; error_description?: string };
@@ -248,10 +264,172 @@ export class RingCentralService {
       uri?: string;
       callStatus?: string;
     };
-    return {
+    const result = {
       id: String(data.id ?? data.uri ?? ''),
       status: data.status ?? data.callStatus ?? 'Unknown',
       uri: data.uri,
+    };
+    console.log('[RC RingOut] Success', result);
+    return result;
+  }
+
+  /**
+   * Get current extension id for the given access token (used to map webhook ownerId → userId).
+   */
+  async getExtensionId(accessToken: string): Promise<string | null> {
+    const base = env.ringcentralServer.replace(/\/$/, '');
+    console.log('[RC] getExtensionId: fetching extension');
+    const res = await fetch(`${base}/restapi/v1.0/account/~/extension/~`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!res.ok) {
+      console.log('[RC] getExtensionId: failed', res.status);
+      return null;
+    }
+    const data = (await res.json()) as { id?: string };
+    const id = data.id ? String(data.id) : null;
+    console.log('[RC] getExtensionId: extension id', id);
+    return id;
+  }
+
+  /**
+   * Find our user id by RingCentral extension id (for webhook payload ownerId).
+   */
+  async findUserIdByExtensionId(extensionId: string): Promise<string | null> {
+    const supabase = this.supabase.getClient();
+    const { data, error } = await supabase
+      .from('ringcentral_tokens')
+      .select('user_id')
+      .eq('extension_id', String(extensionId))
+      .single();
+    if (error || !data?.user_id) return null;
+    return data.user_id;
+  }
+
+  /**
+   * Create RingCentral webhook subscription for telephony session events (call start/end).
+   * So we get notified for every call regardless of platform (RingOut, RC app, mobile, etc.).
+   */
+  async createTelephonySubscription(userId: string): Promise<{ subscriptionId: string; expiresAt: Date } | null> {
+    const token = await this.getValidAccessToken(userId);
+    if (!token) {
+      console.log('[RC] createTelephonySubscription: no token for user', userId);
+      return null;
+    }
+    const base = env.ringcentralServer.replace(/\/$/, '');
+    const webhookUrl = (env.apiBaseUrl || `http://localhost:${process.env.PORT || '3001'}`).replace(/\/+$/, '') + '/calls/webhook/ringcentral';
+    console.log('[RC] createTelephonySubscription: creating subscription', { userId, webhookUrl });
+    const res = await fetch(`${base}/restapi/v1.0/subscription`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        eventFilters: ['/restapi/v1.0/account/~/extension/~/telephony/sessions'],
+        deliveryMode: {
+          transportType: 'WebHook',
+          address: webhookUrl,
+        },
+      }),
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      console.log('[RC] createTelephonySubscription: failed', res.status, text?.slice(0, 200));
+      return null;
+    }
+    const data = (await res.json()) as { id?: string; expiresIn?: number };
+    const subscriptionId = data.id ? String(data.id) : null;
+    const expiresIn = data.expiresIn ?? 604800; // 7 days default
+    if (!subscriptionId) {
+      console.log('[RC] createTelephonySubscription: no subscription id in response');
+      return null;
+    }
+    const expiresAt = new Date(Date.now() + expiresIn * 1000);
+    const supabase = this.supabase.getClient();
+    await supabase
+      .from('ringcentral_tokens')
+      .update({
+        subscription_id: subscriptionId,
+        subscription_expires_at: expiresAt.toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('user_id', userId);
+    console.log('[RC] createTelephonySubscription: done', { subscriptionId, expiresAt: expiresAt.toISOString() });
+    return { subscriptionId, expiresAt };
+  }
+
+  /**
+   * Create RingCentral webhook subscription for RingOut events (call status: Started, Completed, Failed).
+   * Payload includes callId, from, to, duration, startTime, endTime. Use with POST /calls/webhook/ringcentral/ringout.
+   */
+  async createRingOutSubscription(userId: string): Promise<{ subscriptionId: string; expiresAt: Date } | null> {
+    const token = await this.getValidAccessToken(userId);
+    if (!token) {
+      console.log('[RC] createRingOutSubscription: no token for user', userId);
+      return null;
+    }
+    const base = env.ringcentralServer.replace(/\/$/, '');
+    const webhookUrl = (env.apiBaseUrl || `http://localhost:${process.env.PORT || '3001'}`).replace(/\/+$/, '') + '/calls/webhook/ringcentral/ringout';
+    console.log('[RC] createRingOutSubscription: creating subscription', { userId, webhookUrl });
+    const res = await fetch(`${base}/restapi/v1.0/subscription`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        eventFilters: ['/restapi/v1.0/account/~/extension/~/ring-out'],
+        deliveryMode: {
+          transportType: 'WebHook',
+          address: webhookUrl,
+        },
+      }),
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      console.log('[RC] createRingOutSubscription: failed', res.status, text?.slice(0, 200));
+      return null;
+    }
+    const data = (await res.json()) as { id?: string; expiresIn?: number };
+    const subscriptionId = data.id ? String(data.id) : null;
+    const expiresIn = data.expiresIn ?? 604800;
+    if (!subscriptionId) {
+      console.log('[RC] createRingOutSubscription: no subscription id in response');
+      return null;
+    }
+    const expiresAt = new Date(Date.now() + expiresIn * 1000);
+    console.log('[RC] createRingOutSubscription: done', { subscriptionId, expiresAt: expiresAt.toISOString() });
+    return { subscriptionId, expiresAt };
+  }
+
+  /**
+   * Get RingOut call status from RingCentral.
+   * Status values: InProgress, Success, Error, Busy, NoAnswer.
+   */
+  async getRingOutStatus(
+    userId: string,
+    ringoutId: string,
+  ): Promise<{ id: string; status: string; from?: { phoneNumber?: string }; to?: { phoneNumber?: string } } | null> {
+    const token = await this.getValidAccessToken(userId);
+    if (!token) return null;
+    const base = env.ringcentralServer.replace(/\/$/, '');
+    const url = `${base}/restapi/v1.0/account/~/extension/~/ring-out/${encodeURIComponent(ringoutId)}`;
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      id?: string;
+      status?: string;
+      from?: { phoneNumber?: string };
+      to?: { phoneNumber?: string };
+    };
+    return {
+      id: String(data.id ?? ringoutId),
+      status: data.status ?? 'Unknown',
+      from: data.from,
+      to: data.to,
     };
   }
 

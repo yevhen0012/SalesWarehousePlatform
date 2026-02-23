@@ -249,7 +249,9 @@ export class AuthController {
     @Res() res: Response,
   ) {
     const { code, state } = req.query;
+    console.log('[RC Connect] Callback received', { hasCode: !!code, hasState: !!state });
     if (!code || !state) {
+      console.log('[RC Connect] Missing code or state, redirecting to error');
       return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_missing_code`);
     }
     let userId: string;
@@ -258,13 +260,17 @@ export class AuthController {
         secret: env.sessionSecret,
       });
       if (!decoded?.userId) {
+        console.log('[RC Connect] State missing userId');
         return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_invalid_state`);
       }
       userId = decoded.userId;
+      console.log('[RC Connect] State verified, userId:', userId);
     } catch {
+      console.log('[RC Connect] Invalid or expired state');
       return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_invalid_state`);
     }
     try {
+      console.log('[RC Connect] Exchanging code for tokens...');
       const platform = this.ringCentral.getSDK().platform();
       await platform.login({
         code: code as string,
@@ -274,27 +280,91 @@ export class AuthController {
       const accessToken = (token as { access_token?: string }).access_token;
       const refreshToken = (token as { refresh_token?: string }).refresh_token;
       const expiresIn = (token as { expires_in?: number }).expires_in ?? 3600;
+      console.log('[RC Connect] Tokens received', { hasAccessToken: !!accessToken, hasRefreshToken: !!refreshToken, expiresIn });
       if (!accessToken || !refreshToken) {
+        console.log('[RC Connect] No tokens in response');
         return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_no_tokens`);
       }
+      const extensionId = await this.ringCentral.getExtensionId(accessToken);
+      console.log('[RC Connect] Extension id:', extensionId);
       const expiresAt = new Date(Date.now() + expiresIn * 1000).toISOString();
-      const { data: upsertData, error: upsertError } = await this.supabase.getClient().from('ringcentral_tokens').upsert(
+      const updatedAt = new Date().toISOString();
+      const supabase = this.supabase.getClient();
+
+      let upsertError = (await supabase.from('ringcentral_tokens').upsert(
         {
           user_id: userId,
           access_token: accessToken,
           refresh_token: refreshToken,
           expires_at: expiresAt,
-          updated_at: new Date().toISOString(),
+          extension_id: extensionId ?? null,
+          updated_at: updatedAt,
         },
         { onConflict: 'user_id' },
-      );
+      )).error;
+
       if (upsertError) {
-        // Ignore upsert errors
+        console.log('[RC Connect] Database upsert failed', upsertError.message, upsertError.details);
+        const maybeMissingColumn = upsertError.message?.toLowerCase().includes('extension_id');
+        if (maybeMissingColumn) {
+          const { error: retryError } = await supabase.from('ringcentral_tokens').upsert(
+            {
+              user_id: userId,
+              access_token: accessToken,
+              refresh_token: refreshToken,
+              expires_at: expiresAt,
+              updated_at: updatedAt,
+            },
+            { onConflict: 'user_id' },
+          );
+          if (retryError) {
+            console.log('[RC Connect] Retry upsert (no extension_id) failed', retryError.message);
+            return res.redirect(
+              `${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_failed&details=${encodeURIComponent(retryError.message || 'token_save_failed')}`,
+            );
+          }
+          console.log('[RC Connect] Tokens saved without extension_id (run migration to add column)');
+        } else {
+          return res.redirect(
+            `${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_failed&details=${encodeURIComponent(upsertError.message || 'token_save_failed')}`,
+          );
+        }
+      } else {
+        console.log('[RC Connect] Tokens and extension_id saved for user', userId);
       }
+
+      const { data: savedRow, error: selectError } = await supabase
+        .from('ringcentral_tokens')
+        .select('user_id, access_token, expires_at')
+        .eq('user_id', userId)
+        .single();
+
+      if (selectError || !savedRow?.access_token) {
+        console.log('[RC Connect] Token read-back failed', selectError?.message ?? 'no row or no access_token');
+        return res.redirect(
+          `${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_failed&details=token_verify_failed`,
+        );
+      }
+      console.log('[RC Connect] Token verified in database for user', userId);
+
+      this.ringCentral.createTelephonySubscription(userId).then((sub) => {
+        if (sub) console.log('[RC Connect] Telephony subscription created', { subscriptionId: sub.subscriptionId, expiresAt: sub.expiresAt });
+        else console.log('[RC Connect] Telephony subscription failed (check API_BASE_URL and webhook URL)');
+      }).catch((err) => {
+        console.log('[RC Connect] Telephony subscription error:', (err as Error)?.message);
+      });
+      this.ringCentral.createRingOutSubscription(userId).then((sub) => {
+        if (sub) console.log('[RC Connect] RingOut subscription created', { subscriptionId: sub.subscriptionId, expiresAt: sub.expiresAt });
+        else console.log('[RC Connect] RingOut subscription failed (check API_BASE_URL and webhook URL)');
+      }).catch((err) => {
+        console.log('[RC Connect] RingOut subscription error:', (err as Error)?.message);
+      });
+      console.log('[RC Connect] Success, redirecting to dialer');
       return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?rc=connected`);
     } catch (e) {
       const err = e as Error & { message?: string; error?: string };
       const errMsg = (err?.message ?? err?.error ?? 'unknown').replace(/[^a-zA-Z0-9-_]/g, '_').slice(0, 80);
+      console.log('[RC Connect] Error:', errMsg);
       const qs = env.nodeEnv === 'development' && errMsg
         ? `error=ringcentral_failed&details=${encodeURIComponent(errMsg)}`
         : 'error=ringcentral_failed';
@@ -325,13 +395,15 @@ export class AuthController {
     const { data, error } = await this.supabase
       .getClient()
       .from('ringcentral_tokens')
-      .select('id, expires_at')
+      .select('id, expires_at, access_token')
       .eq('user_id', user.sub)
       .single();
     if (error) {
-      // Supabase error (e.g. 403) — treat as not connected
+      console.log('[RC Status] Token lookup failed', error.message);
+      return { connected: false, expiresAt: null };
     }
-    const connected = !!data;
+    const hasToken = !!(data?.access_token && String(data.access_token).trim());
+    const connected = !!data && hasToken;
     return { connected, expiresAt: data?.expires_at ?? null };
   }
 

@@ -23,7 +23,11 @@ import { CallsService } from './calls.service';
 
 /**
  * Call event webhooks and REST endpoints.
- * RingCentral can POST to /calls/webhook when call starts/ends.
+ * - POST /calls/webhook/ringcentral: RingCentral telephony subscription (all calls, any platform).
+ * - POST /calls/webhook/ringcentral/ringout: RingCentral RingOut subscription (status: Completed, Failed, etc.).
+ * - POST /calls/webhook: Legacy/test payload with event + userId.
+ * Calls created via webhook are tracked for recording, transcript save, and compliance;
+ * live transcription runs when the user has the dialer open and joins the call.
  */
 @Controller('calls')
 export class CallsController {
@@ -35,8 +39,142 @@ export class CallsController {
   ) {}
 
   /**
+   * POST /calls/webhook/ringcentral
+   * RingCentral telephony session webhook. Called for every call (any platform: RingOut, RC app, mobile).
+   * - Validation: if body.validationToken present, return it (subscription creation).
+   * - Event: body.ownerId (extension id) → userId; body.body.telephonySessionId, body.body.parties[].status.code.
+   *   On Setup/Proceeding: create call record. On Disconnected: update call (completed, duration).
+   * So calls are always tracked and can be transcribed/analysed regardless of how they were placed.
+   */
+  @Post('webhook/ringcentral')
+  async webhookRingCentral(@Body() body: Record<string, unknown>) {
+    const validationToken = body.validationToken as string | undefined;
+    if (validationToken) {
+      console.log('[RC Webhook] Validation request, returning validationToken');
+      return { validationToken };
+    }
+
+    const ownerId = body.ownerId as string | undefined;
+    const rcBody = body.body as Record<string, unknown> | undefined;
+    const telephonySessionId = (rcBody?.telephonySessionId ?? rcBody?.sessionId) as string | undefined;
+    const parties = (rcBody?.parties ?? []) as Array<{ status?: { code?: string } }>;
+    const eventTime = rcBody?.eventTime as string | undefined;
+    const statusCodes = parties.map((p) => p.status?.code).filter(Boolean) as string[];
+    console.log('[RC Webhook] Event', { ownerId, telephonySessionId, eventTime, statusCodes });
+
+    if (!ownerId) {
+      console.log('[RC Webhook] Missing ownerId');
+      return { ok: false, message: 'Missing ownerId' };
+    }
+
+    const userId = await this.ringCentral.findUserIdByExtensionId(String(ownerId));
+    if (!userId) {
+      console.log('[RC Webhook] Unknown extension ownerId', ownerId);
+      return { ok: false, message: 'Unknown extension' };
+    }
+
+    const isDisconnected = statusCodes.some((c) => c === 'Disconnected' || c === 'Gone');
+    const isSetupOrProceeding = statusCodes.some((c) => c === 'Setup' || c === 'Proceeding' || c === 'Answered');
+
+    const rcCallId = telephonySessionId ? String(telephonySessionId) : null;
+
+    if (isDisconnected && rcCallId) {
+      const existing = await this.calls.findByRingCentralId(rcCallId);
+      const duration = existing?.startedAt && eventTime
+        ? Math.round((new Date(eventTime).getTime() - new Date(existing.startedAt).getTime()) / 1000)
+        : undefined;
+      console.log('[RC Webhook] Call ended (Disconnected)', { rcCallId, userId, duration });
+      await this.calls.updateByRingCentralId(rcCallId, {
+        status: 'completed',
+        endedAt: new Date(),
+        duration: duration ?? undefined,
+      });
+      return { ok: true };
+    }
+
+    if ((isSetupOrProceeding || statusCodes.length > 0) && rcCallId) {
+      const existing = await this.calls.findByRingCentralId(rcCallId);
+      if (!existing) {
+        console.log('[RC Webhook] Call started (Setup/Proceeding/Answered)', { rcCallId, userId });
+        await this.calls.create({
+          userId,
+          organizationId: null,
+          ringcentralCallId: rcCallId,
+        });
+      } else {
+        console.log('[RC Webhook] Call event (existing session)', { rcCallId, statusCodes });
+      }
+      return { ok: true };
+    }
+
+    return { ok: true };
+  }
+
+  /**
+   * POST /calls/webhook/ringcentral/ringout
+   * RingCentral RingOut subscription webhook. Receives status updates: Started, Completed, Failed.
+   * Payload shape: { validationToken? } for subscription validation; else { body: { id?, callId?, status, from?, to?, duration?, startTime?, endTime? } }.
+   * Updates call record by ringcentralCallId (RingOut id) when status is Completed or Failed.
+   * Optional: verify X-RingCentral-Signature header for production.
+   */
+  @Post('webhook/ringcentral/ringout')
+  async webhookRingOut(@Body() body: Record<string, unknown>) {
+    const validationToken = body.validationToken as string | undefined;
+    if (validationToken) {
+      console.log('[RC RingOut Webhook] Validation request, returning validationToken');
+      return { validationToken };
+    }
+
+    const payload = (body.body ?? body) as Record<string, unknown>;
+    const status = (payload.status ?? payload.callStatus) as string | undefined;
+    const ringoutId = (payload.id ?? payload.callId) as string | undefined;
+    const duration = payload.duration != null ? Number(payload.duration) : undefined;
+    const endTime = payload.endTime as string | undefined;
+    const startTime = payload.startTime as string | undefined;
+    console.log('[RC RingOut Webhook] Event', { ringoutId, status, duration, startTime, endTime });
+
+    if (!ringoutId) {
+      console.log('[RC RingOut Webhook] Missing id/callId in payload');
+      return { ok: true };
+    }
+
+    const isEnded =
+      status === 'Completed' ||
+      status === 'Success' ||
+      status === 'Failed' ||
+      status === 'Error' ||
+      status === 'Busy' ||
+      status === 'NoAnswer';
+    if (!isEnded) {
+      console.log('[RC RingOut Webhook] Ignoring non-terminal status', status);
+      return { ok: true };
+    }
+
+    const existing = await this.calls.findByRingCentralId(String(ringoutId));
+    if (!existing) {
+      console.log('[RC RingOut Webhook] No call found for ringout id', ringoutId);
+      return { ok: true };
+    }
+
+    const endedAt = endTime ? new Date(endTime) : new Date();
+    const durationSeconds =
+      duration != null && !Number.isNaN(duration)
+        ? Math.round(Number(duration))
+        : existing.startedAt
+          ? Math.round((endedAt.getTime() - new Date(existing.startedAt).getTime()) / 1000)
+          : undefined;
+    console.log('[RC RingOut Webhook] Updating call', { ringoutId, status, durationSeconds });
+    await this.calls.updateByRingCentralId(String(ringoutId), {
+      status: 'completed',
+      endedAt,
+      duration: durationSeconds ?? undefined,
+    });
+    return { ok: true };
+  }
+
+  /**
    * POST /calls/webhook
-   * Receives call events from RingCentral (or test harness).
+   * Legacy/test: call events with explicit event + userId.
    * Body: { event: 'call.started' | 'call.ended', callId?, userId?, organizationId?, duration? }
    */
   @Post('webhook')
@@ -80,13 +218,28 @@ export class CallsController {
   ) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
     if (!body?.to?.trim()) throw new BadRequestException('Phone number (to) is required');
+    console.log('[RC RingOut] POST /calls/ring-out', { userId: user.sub, to: body.to.trim(), from: body.from ?? '(default)' });
     const ringOut = await this.ringCentral.makeRingOut(user.sub, body.to.trim(), body.from?.trim());
     const call = await this.calls.create({
       userId: user.sub,
       organizationId: user.orgId ?? null,
       ringcentralCallId: ringOut.id || null,
     });
+    console.log('[RC RingOut] Call record created', { callId: call.id, ringcentralCallId: ringOut.id, status: ringOut.status });
     return { id: call.id, ringcentralCallId: ringOut.id, status: ringOut.status };
+  }
+
+  /**
+   * GET /calls/ring-out/status/:ringoutId
+   * Authenticated: get RingOut call status from RingCentral (InProgress, Success, Error, Busy, NoAnswer).
+   */
+  @Get('ring-out/status/:ringoutId')
+  @UseGuards(JwtAuthGuard)
+  async ringOutStatus(@CurrentUser() user: JWTPayload, @Param('ringoutId') ringoutId: string) {
+    if (!user?.sub) throw new UnauthorizedException('Authentication required');
+    const status = await this.ringCentral.getRingOutStatus(user.sub, ringoutId);
+    if (!status) throw new UnauthorizedException('RingCentral session expired or RingOut not found');
+    return status;
   }
 
   /**
