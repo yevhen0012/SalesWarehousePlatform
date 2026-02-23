@@ -455,6 +455,30 @@ export const api = {
     });
   },
 
+  /**
+   * Place a real RingCentral outbound call (RingOut) and create a call record.
+   * Rings the user's RingCentral number and the destination, then connects them.
+   * Returns the new call id and RingCentral call status.
+   * Never call RingCentral from the frontend — always use this backend proxy.
+   */
+  async startRingOutCall(to: string, from?: string): Promise<{ id: string; ringcentralCallId?: string; status?: string }> {
+    return request<{ id: string; ringcentralCallId?: string; status?: string }>("/calls/ring-out", {
+      method: "POST",
+      body: JSON.stringify({ to: to.trim(), from: from?.trim() || undefined }),
+      auth: true,
+    });
+  },
+
+  /** Get RingOut call status from RingCentral (InProgress, Success, Error, Busy, NoAnswer). */
+  async getRingOutStatus(ringoutId: string): Promise<{
+    id: string;
+    status: string;
+    from?: { phoneNumber?: string };
+    to?: { phoneNumber?: string };
+  }> {
+    return request(`/calls/ring-out/status/${encodeURIComponent(ringoutId)}`, { auth: true });
+  },
+
   /** End a call (updates duration, compliance score, and transcript). Violations are saved only via Save Call. */
   async endCall(
     callId: string,
