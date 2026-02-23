@@ -153,7 +153,12 @@ export class CallsController {
   ) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
     const call = await this.calls.findById(id);
-    if (!call || call.userId !== user.sub) throw new UnauthorizedException('Call not found');
+    if (!call) throw new UnauthorizedException('Call not found');
+    const canAccess =
+      call.userId === user.sub ||
+      user.platformRole === 'super_admin' ||
+      (user.platformRole === 'admin' && user.orgId && call.organizationId === user.orgId);
+    if (!canAccess) throw new UnauthorizedException('Call not found');
     const violationsSource = body.violationsSource ?? 'simulation';
     if (Array.isArray(body.violations) && body.violations.length > 0) {
       for (const v of body.violations) {
@@ -176,13 +181,23 @@ export class CallsController {
 
   /**
    * GET /calls
-   * List calls for current user (or org if admin).
+   * List calls: rep = own only; admin = managed org's users; super_admin = all.
    */
   @Get()
   @UseGuards(JwtAuthGuard)
   async list(@CurrentUser() user: JWTPayload, @Query('limit') limit?: string) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
-    return this.calls.listByUser(user.sub, limit ? parseInt(limit, 10) : 50);
+    const lim = limit ? parseInt(limit, 10) : 50;
+    const role = user.platformRole ?? 'rep';
+    if (role === 'super_admin') {
+      const calls = await this.calls.listAll(lim);
+      return this.calls.attachUserProfiles(calls);
+    }
+    if (role === 'admin' && user.orgId) {
+      const calls = await this.calls.listByOrg(user.orgId, lim);
+      return this.calls.attachUserProfiles(calls);
+    }
+    return this.calls.listByUser(user.sub, lim);
   }
 
   /**
@@ -198,7 +213,15 @@ export class CallsController {
   ) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
     const call = await this.calls.findById(id);
-    if (!call || call.userId !== user.sub) {
+    if (!call) {
+      res.status(404).json({ error: 'Call not found' });
+      return;
+    }
+    const canAccess =
+      call.userId === user.sub ||
+      user.platformRole === 'super_admin' ||
+      (user.platformRole === 'admin' && user.orgId && call.organizationId === user.orgId);
+    if (!canAccess) {
       res.status(404).json({ error: 'Call not found' });
       return;
     }
@@ -242,7 +265,12 @@ export class CallsController {
   async get(@CurrentUser() user: JWTPayload, @Param('id') id: string) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
     const call = await this.calls.findById(id);
-    if (!call || call.userId !== user.sub) return call;
+    if (!call) return call;
+    const canAccess =
+      call.userId === user.sub ||
+      user.platformRole === 'super_admin' ||
+      (user.platformRole === 'admin' && user.orgId && call.organizationId === user.orgId);
+    if (!canAccess) return null;
     // Run compliance evaluation on saved transcripts for ended call view
     const repTranscript = (call.transcripts ?? [])
       .filter((t) => t.speaker === 'rep')

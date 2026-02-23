@@ -655,6 +655,8 @@ export type CallWithTranscripts = {
     rule?: { name: string; severity: string };
   }>;
   compliance?: CallComplianceResult;
+  /** Present when listing as admin/super_admin (rep info for each call). */
+  user?: { id: string; fullName: string | null; email: string | null };
 };
 
 export type SettingsResponse = {

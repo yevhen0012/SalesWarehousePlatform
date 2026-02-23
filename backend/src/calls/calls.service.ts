@@ -80,6 +80,32 @@ export class CallsService {
     });
   }
 
+  /** All calls (super_admin). */
+  async listAll(limit = 50) {
+    return this.prisma.call.findMany({
+      orderBy: { startedAt: 'desc' },
+      take: limit,
+      include: { transcripts: { orderBy: { timestamp: 'asc' } } },
+    });
+  }
+
+  /** Attach user profile (fullName, email) to each call for admin/super_admin list views. */
+  async attachUserProfiles<
+    T extends { userId: string; user?: { id: string; fullName: string | null; email: string | null } },
+  >(calls: T[]): Promise<T[]> {
+    const userIds = [...new Set(calls.map((c) => c.userId))];
+    if (userIds.length === 0) return calls;
+    const profiles = await this.prisma.profile.findMany({
+      where: { id: { in: userIds } },
+      select: { id: true, fullName: true, email: true },
+    });
+    const byId = new Map(profiles.map((p) => [p.id, { id: p.id, fullName: p.fullName, email: p.email }]));
+    return calls.map((c) => ({
+      ...c,
+      user: byId.get(c.userId) ?? { id: c.userId, fullName: null, email: null },
+    })) as T[];
+  }
+
   async saveTranscripts(callId: string, transcripts: Array<{ speaker: string; text: string; timestamp: number }>) {
     if (transcripts.length === 0) return;
     await this.prisma.transcript.createMany({
