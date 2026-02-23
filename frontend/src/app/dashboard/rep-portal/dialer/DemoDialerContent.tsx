@@ -8,8 +8,6 @@ import { api } from "@/lib/api";
 
 const MEDIA_ACCESS_SHOWN_KEY = "dialer_media_access_shown";
 import {
-  Phone,
-  PhoneOff,
   Mic,
   MicOff,
   Pause,
@@ -37,6 +35,26 @@ import { toast } from "sonner";
  *  /dashboard/rep-portal/dialer/ended  = call ended (disposition)
  */
 export const DIALER_BASE = "/dashboard/rep-portal/dialer";
+
+/**
+ * RingCentral Embeddable widget — customization:
+ *
+ * 1) URL params (add to RC_WIDGET_PARAMS below):
+ *    - defaultCallWith: "browser" | "ringout" | "softphone" | "jupiter"
+ *    - enableFromNumberSetting: "1" = From number for browser calls
+ *    - showMyLocationNumbers: "1" = My Location in RingOut settings
+ *
+ * 2) postMessage API (from parent to iframe): e.g. call with
+ *    defaultCallWith via type "rc-calling-settings-update"; add custom
+ *    settings with "rc-adapter-register-third-party-service".
+ *    Docs: https://ringcentral.github.io/ringcentral-embeddable/
+ */
+const RC_EMBEDDABLE_BASE = "https://apps.ringcentral.com/integration/ringcentral-embeddable/latest/app.html";
+const RC_WIDGET_PARAMS = new URLSearchParams({
+  defaultCallWith: "ringout", // Use RingOut in widget: enter number and call — user's phone rings first, then destination
+  enableFromNumberSetting: "1",
+});
+const RC_WIDGET_SRC = `${RC_EMBEDDABLE_BASE}?${RC_WIDGET_PARAMS.toString()}`;
 
 const DIALER_SCENARIOS = [
   { id: "inbound", label: "Inbound Inquiry" },
@@ -101,6 +119,22 @@ const DEMO_TRANSCRIPT_PHRASES = [
 ];
 
 const CALL_OUTCOMES = ["Connected - Interested", "Connected - Not interested", "No answer", "Wrong number", "Callback scheduled", "Other"];
+
+/** RingCentral-style dialpad keys: digit + optional letters (2–9) */
+const DIALPAD_KEYS: { digit: string; letters?: string }[] = [
+  { digit: "1", letters: "" },
+  { digit: "2", letters: "ABC" },
+  { digit: "3", letters: "DEF" },
+  { digit: "4", letters: "GHI" },
+  { digit: "5", letters: "JKL" },
+  { digit: "6", letters: "MNO" },
+  { digit: "7", letters: "PQRS" },
+  { digit: "8", letters: "TUV" },
+  { digit: "9", letters: "WXYZ" },
+  { digit: "*", letters: "" },
+  { digit: "0", letters: "+" },
+  { digit: "#", letters: "" },
+];
 
 const cardBase = "rounded-xl border border-gray-200 bg-white shadow-sm";
 
@@ -191,6 +225,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   const [callId, setCallId] = useState<string | null>(null);
   const [callStarting, setCallStarting] = useState(false);
   const [savedCall, setSavedCall] = useState<{ ringcentralCallId?: string | null } | null>(null);
+  /** Number in "To" field (dialpad + manual input) */
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement>(null);
 
@@ -280,18 +315,27 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   }, []);
 
   const oauthHandledRef = useRef(false);
-  // Handle OAuth callback and initial status — run once; avoid re-running on re-renders
+  // Handle OAuth callback: only show widget when backend confirms token is in DB (never trust URL alone)
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const isOAuthCallback = params.get("rc") === "connected";
     if (isOAuthCallback && !oauthHandledRef.current) {
       oauthHandledRef.current = true;
-      setRcConnected(true);
       setRcConnecting(false);
-      fetchRcStatus().finally(() => {
-        router.replace(DIALER_BASE, { scroll: false });
-      });
+      fetchRcStatus()
+        .then((connected) => {
+          setRcConnected(connected);
+          if (!connected) {
+            router.replace(`${DIALER_BASE}?error=ringcentral_token_not_saved`, { scroll: false });
+          }
+        })
+        .catch(() => setRcConnected(false))
+        .finally(() => {
+          if (!window.location.search.includes("error=")) {
+            router.replace(DIALER_BASE, { scroll: false });
+          }
+        });
     } else if (!isOAuthCallback) {
       fetchRcStatus();
     }
@@ -620,280 +664,51 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
         </div>
       )}
       <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Dialer</h1>
-            <p className="mt-1 text-sm text-gray-500">Practice calls with AI scenarios</p>
-          </div>
-          {/* RingCentral Status — top right, visible but not intrusive */}
-          <div className="flex shrink-0 flex-col items-end gap-1.5">
-            <div className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 shadow-sm">
-              <span className="text-sm font-medium text-gray-700">RingCentral:</span>
-              {rcConnected === null ? (
-                <span className="text-sm text-gray-500">Checking…</span>
-              ) : rcConnected ? (
-                <>
-                  <span className="flex items-center gap-1 text-sm text-emerald-600">
-                    <Link2 className="h-4 w-4" /> Connected
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="border-gray-300"
-                    onClick={handleConnectRingCentral}
-                    disabled={rcConnecting}
-                  >
-                    Reconnect
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <span className="flex items-center gap-1 text-sm text-red-600">
-                    <Link2Off className="h-4 w-4" /> Not Connected
-                  </span>
-                  <Button
-                    size="sm"
-                    className="bg-emerald-600 text-white hover:bg-emerald-700"
-                    onClick={handleConnectRingCentral}
-                    disabled={rcConnecting}
-                  >
-                    {rcConnecting ? "Connecting…" : "Connect"}
-                  </Button>
-                </>
-              )}
-            </div>
-            {rcError && (
-              <div className="max-w-xs text-left">
-                <p className="text-xs text-red-600" role="alert">
-                  Connection failed: {rcError}
-                </p>
-                <p className="mt-1 text-xs text-gray-500">
-                  Common fix: In RingCentral Developer Portal, ensure Redirect URI exactly matches{" "}
-                  <code className="rounded bg-gray-100 px-1">RINGCENTRAL_CALLBACK_URL</code> in backend .env (e.g.{" "}
-                  <code className="rounded bg-gray-100 px-1">http://localhost:3001/auth/ringcentral/callback</code>).
-                </p>
-              </div>
-            )}
-          </div>
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Phone</h1>
+          <p className="mt-1 text-sm text-gray-500">Use the RingCentral widget below to dial and call. Your phone will ring first, then the destination (RingOut).</p>
         </div>
 
-        {/* Case 1 — Not Connected: Show connect CTA, but allow demo */}
-        {rcConnected === false && (
-          <div
-            className="rounded-xl border-2 border-dashed border-amber-200 bg-amber-50 p-8 text-center"
-            role="region"
-            aria-label="Connect RingCentral"
-          >
-            <Link2Off className="mx-auto h-12 w-12 text-amber-500" />
-            <h2 className="mt-3 text-lg font-semibold text-gray-900">Connect RingCentral to Start Calling</h2>
-            <p className="mt-1 text-sm text-gray-600">
-              Link your RingCentral account to use the dialer and real calls. Or try a demo below.
-            </p>
-            <p className="mt-2 text-xs text-gray-500">
-              Microphone and speakers (sound) are required for live transcription.
-            </p>
-            {!mediaAccessWarningShown && mediaAccess !== "granted" && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-3 border-amber-300 text-amber-800 hover:bg-amber-50"
-                leftIcon={<Mic className="h-4 w-4" />}
-                onClick={handleGrantMediaAccess}
-                disabled={mediaAccess === "requesting"}
-              >
-                {mediaAccess === "requesting" ? "Requesting…" : mediaAccess === "denied" ? "Retry access" : "Grant microphone & sound access"}
-              </Button>
-            )}
-            {mediaAccess === "granted" && (
-              <p className="mt-3 text-sm text-emerald-600">Microphone & sound enabled</p>
-            )}
-            {mediaAccessWarningShown && mediaAccess === "denied" && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="mt-3 text-amber-700 hover:bg-amber-50"
-                onClick={handleGrantMediaAccess}
-              >
-                Retry access
-              </Button>
-            )}
-            <Button
-              className="mt-4 bg-emerald-600 text-white hover:bg-emerald-700"
-              leftIcon={<Link2 className="h-5 w-5" />}
-              onClick={handleConnectRingCentral}
-              disabled={rcConnecting}
-            >
-              {rcConnecting ? "Redirecting…" : "Connect RingCentral"}
-            </Button>
-          </div>
-        )}
-
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,320px)_1fr]">
-          <section className={cardBase}>
-            <div className="flex flex-col items-center gap-4 p-6">
-              <div className="flex flex-col items-center gap-2">
-                <span
-                  className={`flex h-16 w-16 items-center justify-center rounded-full ${
-                    isActive ? "bg-emerald-100 text-emerald-600" : "bg-gray-100 text-gray-600"
-                  }`}
-                >
-                  <Phone className="h-8 w-8" />
-                </span>
-                <p className="text-sm font-medium text-gray-700">
-                  {isActive ? "Call in progress" : isEnded ? "Call ended" : "Ready to dial"}
-                </p>
-                {isActive && <p className="text-2xl font-bold tabular-nums text-gray-900">{formatTimer(callSeconds)}</p>}
-              </div>
-
-              {callState === "ready" && (
-                <>
-                  {!mediaAccessWarningShown && mediaAccess !== "granted" && (
-                    <div className="w-full rounded-lg border border-amber-200 bg-amber-50 p-3">
-                      <p className="text-sm font-medium text-amber-800">Microphone & sound required</p>
-                      <p className="mt-0.5 text-xs text-amber-700">Allow access to use live transcription and hear calls</p>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="mt-2 w-full border-amber-300 text-amber-800 hover:bg-amber-100"
-                        leftIcon={<Mic className="h-4 w-4" />}
-                        onClick={handleGrantMediaAccess}
-                        disabled={mediaAccess === "requesting"}
-                      >
-                        {mediaAccess === "requesting" ? "Requesting…" : mediaAccess === "denied" ? "Retry microphone & sound" : "Grant microphone & sound access"}
-                      </Button>
-                      {mediaAccess === "denied" && (
-                        <p className="mt-2 text-xs text-amber-600">Access was denied. Use your browser settings to allow microphone, then retry.</p>
-                      )}
-                    </div>
+        <div className="grid min-h-[calc(100vh-12rem)] gap-6 lg:grid-cols-[minmax(0,380px)_1fr] lg:items-stretch">
+          {/* Left column: single RC widget card with RingOut + iframe + call features */}
+          <div className="flex min-h-0 flex-col gap-4 lg:h-full">
+            <section className={`${cardBase} flex min-h-0 flex-1 flex-col lg:h-full`} aria-label="Phone (RingCentral)">
+              {!showDialer && (
+                <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+                  <p className="text-sm font-medium text-gray-700">Connect RingCentral to make and receive calls</p>
+                  <p className="text-xs text-gray-500">Your access token is stored securely. The phone widget appears only after the backend confirms your token is saved.</p>
+                  {rcError && (
+                    <p className="rounded bg-red-50 px-3 py-2 text-xs text-red-800">{rcError}</p>
                   )}
-                  {mediaAccess === "granted" && (
-                    <p className="flex items-center gap-1.5 text-sm text-emerald-600">
-                      <Mic className="h-4 w-4" /> Microphone & sound enabled
-                    </p>
-                  )}
-                  <div className="w-full space-y-2">
-                    <label className="block text-sm font-medium text-gray-700">Select Scenario</label>
-                    <div className="relative">
-                      <select
-                        value={scenario}
-                        onChange={(e) => setScenario(e.target.value)}
-                        className="w-full appearance-none rounded-lg border border-gray-300 bg-white py-2.5 pl-3 pr-10 text-sm text-gray-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                      >
-                        {DIALER_SCENARIOS.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.label}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500" />
-                    </div>
-                  </div>
-                  <button
+                  <Button
                     type="button"
-                    onClick={simulateTranscript}
-                    className={`w-full rounded-lg border border-dashed py-2 text-sm font-medium ${isListening ? "border-red-300 bg-red-50 text-red-700" : "border-gray-300 text-gray-600 hover:bg-gray-50"}`}
+                    onClick={handleConnectRingCentral}
+                    disabled={rcConnecting}
+                    className="inline-flex items-center gap-2 bg-violet-600 text-white hover:bg-violet-700"
                   >
-                    {isListening ? "Stop listening" : "Simulate transcript (speak)"}
-                  </button>
-                  <Button
-                    className="w-full bg-emerald-600 text-white hover:bg-emerald-700 focus-visible:ring-emerald-500 disabled:opacity-60"
-                    leftIcon={<Phone className="h-5 w-5" />}
-                    onClick={goToCall}
-                    disabled={callStarting || rcConnected !== true}
-                  >
-                    {callStarting ? "Starting…" : rcConnected !== true ? "Connect RingCentral to start" : "Start Call"}
+                    {rcConnecting ? (
+                      <>Connecting…</>
+                    ) : (
+                      <>
+                        <Link2 className="h-4 w-4" />
+                        Connect RingCentral
+                      </>
+                    )}
                   </Button>
-                </>
-              )}
-
-              {isActive && (
-                <>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setMuted((m) => !m)}
-                      className="flex h-10 w-10 items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
-                    >
-                      {muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setOnHold((h) => !h)}
-                      className="flex h-10 w-10 items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
-                    >
-                      <Pause className="h-5 w-5" />
-                    </button>
-                  </div>
-                  <Button
-                    className="w-full bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-500"
-                    leftIcon={<PhoneOff className="h-5 w-5" />}
-                    onClick={endCall}
-                  >
-                    End Call
-                  </Button>
-                  <div className="w-full pt-2">
-                    <div className="space-y-1.5">
-                      {COMPLIANCE_DEMO_PHRASES.map((p) => (
-                        <button
-                          key={p.label}
-                          type="button"
-                          onClick={() => {
-                            if (!currentCallId || !send || wsStatus !== "open") return;
-                            const sp = p.speaker ?? "rep";
-                            lastSimulateRef.current = { text: p.text, ts: Date.now() };
-                            setTranscripts((prev) => [...prev, { speaker: sp, text: p.text, timestamp: Math.floor(Date.now() / 1000) }]);
-                            send({ event: "simulate-transcript", data: { callId: currentCallId, speaker: sp, text: p.text } });
-                          }}
-                          disabled={!currentCallId || wsStatus !== "open"}
-                          className="w-full rounded-lg border border-gray-200 bg-white py-2 px-3 text-left text-sm text-gray-700 hover:bg-gray-50"
-                        >
-                          {p.label}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="mt-2 flex gap-2">
-                      <input
-                        type="text"
-                        value={manualSimulateText}
-                        onChange={(e) => setManualSimulateText(e.target.value)}
-                        placeholder="Or type custom text..."
-                        className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900"
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          const t = manualSimulateText.trim();
-                          if (!t || !currentCallId || !send) return;
-                          lastSimulateRef.current = { text: t, ts: Date.now() };
-                          setTranscripts((prev) => [...prev, { speaker: "rep", text: t, timestamp: Math.floor(Date.now() / 1000) }]);
-                          send({ event: "simulate-transcript", data: { callId: currentCallId, speaker: "rep", text: t } });
-                          setManualSimulateText("");
-                        }}
-                        disabled={!manualSimulateText.trim() || !currentCallId || wsStatus !== "open"}
-                      >
-                        Send
-                      </Button>
-                    </div>
-                  </div>
-                </>
-              )}
-
-              {isEnded && (
-                <div className="w-full pt-2">
-                  <h3 className="mb-2 text-sm font-semibold text-gray-900">Quick Responses</h3>
-                  <div className="space-y-2">
-                    {QUICK_RESPONSES.map((r) => (
-                      <button key={r} type="button" className="w-full rounded-lg border border-gray-200 bg-white py-2.5 px-3 text-left text-sm font-medium text-gray-700 hover:bg-gray-50">
-                        {r}
-                      </button>
-                    ))}
-                  </div>
                 </div>
               )}
-            </div>
-          </section>
+              {showDialer && (
+                <div className="flex min-h-[400px] flex-1 flex-col overflow-hidden rounded-xl">
+                    <iframe
+                      title="RingCentral"
+                      src={RC_WIDGET_SRC}
+                      allow="microphone; autoplay"
+                      className="h-full min-h-0 w-full flex-1 border-0"
+                    />
+                  </div>
+              )}
+            </section>
+          </div>
 
           <div className="flex flex-col gap-6">
             <section className={cardBase}>
@@ -1194,7 +1009,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
 
       <a
         href="#"
-        className="fixed bottom-6 right-6 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-lg hover:from-violet-600 hover:to-indigo-700"
+        className="fixed bottom-6 right-6 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-lg hover:from-violet-600 hover:to-indigo-700 md:right-auto md:left-[17rem]"
         aria-label="Open chat"
       >
         <MessageCircle className="h-6 w-6" />

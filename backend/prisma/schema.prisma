@@ -127,14 +127,18 @@ model OrganizationMember {
 }
 
 model RingcentralToken {
-  id           String   @id @default(uuid()) @db.Uuid
-  userId       String   @map("user_id")
-  accessToken  String   @map("access_token")
-  refreshToken String   @map("refresh_token")
-  expiresAt    DateTime @map("expires_at")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  id                    String    @id @default(uuid()) @db.Uuid
+  userId                String    @map("user_id")
+  accessToken           String    @map("access_token")
+  refreshToken          String    @map("refresh_token")
+  expiresAt             DateTime  @map("expires_at")
+  extensionId           String?   @map("extension_id") // RC extension id; used to map webhook ownerId → user
+  subscriptionId        String?   @map("subscription_id")
+  subscriptionExpiresAt DateTime? @map("subscription_expires_at")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
   @@unique([userId])
+  @@index([extensionId])
   @@map("ringcentral_tokens")
 }
 

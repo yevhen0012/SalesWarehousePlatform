@@ -71,6 +71,7 @@ export class IntegrationsController {
   @UseGuards(JwtAuthGuard)
   async init(@CurrentUser() user: JWTPayload) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
+    console.log('[RC Connect] Init requested', { userId: user.sub });
     if (!this.ringCentral.isConfigured()) {
       const missing = this.ringCentral.getMissingEnv();
       throw new ServiceUnavailableException(
@@ -78,6 +79,7 @@ export class IntegrationsController {
       );
     }
     const { url } = this.authService.getRingCentralInitUrl(user.sub);
+    console.log('[RC Connect] Redirect URL generated');
     return { url };
   }
 
@@ -92,13 +94,18 @@ export class IntegrationsController {
     const { data, error } = await this.supabase
       .getClient()
       .from('ringcentral_tokens')
-      .select('id, expires_at')
+      .select('id, expires_at, access_token')
       .eq('user_id', user.sub)
       .single();
     if (error) {
-      // Supabase error — treat as not connected
+      console.log('[RC Status] Token lookup failed', error.message);
+      return { connected: false, expiresAt: null };
     }
-    const connected = !!data;
+    const hasToken = !!(data?.access_token && String(data.access_token).trim());
+    const connected = !!data && hasToken;
+    if (!connected && data) {
+      console.log('[RC Status] Row exists but access_token missing or empty');
+    }
     return { connected, expiresAt: data?.expires_at ?? null };
   }
 }
