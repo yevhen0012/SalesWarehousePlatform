@@ -250,7 +250,7 @@ export function RepPortal() {
                 <div className="max-h-[420px] overflow-y-auto p-4">
                   {transcript.length === 0 ? (
                     <p className="py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
-                      Click &quot;Simulate transcript&quot; to see transcribed text appear here.
+                      Transcribed text will appear here.
                     </p>
                   ) : (
                     <ul className="space-y-3">

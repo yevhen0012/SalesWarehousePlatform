@@ -747,7 +747,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                 {(isActive || isEnded || transcripts.length > 0) ? (
                   <div className="space-y-3">
                     {transcripts.length === 0 ? (
-                      <p className="text-sm text-gray-500">Transcript will appear here during the call. Speak or click &quot;Simulate transcript phrase&quot; to add text.</p>
+                      <p className="text-sm text-gray-500 text-center">Transcript will appear here during the call. Speak to add text.</p>
                     ) : (
                       transcripts.map((t, i) => (
                         <div key={`${i}-${t.timestamp}`} className={t.speaker === "rep" ? "text-right" : "text-left"}>
@@ -761,7 +761,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                     <div ref={transcriptEndRef} aria-hidden="true" />
                   </div>
                 ) : (
-                  <p className="text-sm text-gray-500">Transcript will appear here. Click &quot;Simulate transcript phrase&quot; to try.</p>
+                  <p className="text-sm text-gray-500 text-center">Transcribed text will appear here.</p>
                 )}
               </div>
             </section>
