@@ -13,6 +13,7 @@ import { CallsService } from '../calls/calls.service';
 import { IncomingMessage } from 'http';
 import { env } from '../config/env';
 import { TranscriptionService } from '../transcription/transcription.service';
+import { AssemblyAIStreamingService } from '../assemblyai/assemblyai-streaming.service';
 import { ComplianceRulesService } from '../compliance/compliance-rules.service';
 import { ViolationsService } from '../compliance/violations.service';
 import { evaluateCompliance, DEFAULT_COMPLIANCE_RULES } from '../compliance/compliance.service';
@@ -50,6 +51,7 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly prisma: PrismaService,
     private readonly calls: CallsService,
     private readonly transcription: TranscriptionService,
+    private readonly assemblyai: AssemblyAIStreamingService,
     private readonly complianceRules: ComplianceRulesService,
     private readonly violations: ViolationsService,
   ) {}
@@ -168,6 +170,43 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         },
       );
     }
+
+    if (
+      this.assemblyai.isConfigured() &&
+      !this.assemblyaiSessions.has(callId)
+    ) {
+      this.assemblyaiSessions.add(callId);
+      await this.assemblyai.startSession(callId, (turn) => {
+        this.broadcastToCall(callId, {
+          type: 'assistant-transcript',
+          transcript: turn.transcript,
+          isFinal: turn.isFinal,
+          endOfTurn: turn.endOfTurn,
+        });
+        if (turn.isFinal && turn.transcript) {
+          const suggestion = this.ragSuggestionFromTranscript(turn.transcript);
+          this.broadcastToCall(callId, { type: 'assistant-suggestion', text: suggestion });
+        }
+      });
+    }
+  }
+
+  private assemblyaiSessions = new Set<string>();
+
+  /** Stub RAG: derive a short suggestion from transcript. Replace with real RAG/LLM when available. */
+  private ragSuggestionFromTranscript(transcript: string): string {
+    const t = transcript.trim().toLowerCase();
+    if (!t) return 'Keep the conversation going. Ask an open-ended question if needed.';
+    if (t.includes('price') || t.includes('cost') || t.includes('pricing')) {
+      return 'Consider sharing pricing tiers or offering a custom quote.';
+    }
+    if (t.includes('objection') || t.includes('busy') || t.includes('not interested')) {
+      return 'Acknowledge their time, offer a brief follow-up option, or ask for a better time.';
+    }
+    if (t.includes('recording') || t.includes('recorded')) {
+      return 'Compliance: recording disclosure noted.';
+    }
+    return `Context: "${transcript.slice(0, 80)}${transcript.length > 80 ? '…' : ''}". Use for follow-up or answers.`;
   }
 
   @SubscribeMessage('leave-call')
@@ -182,6 +221,8 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     if (!callId) return;
     this.transcriptionSessions.delete(callId);
     await this.transcription.stopTranscription(callId);
+    this.assemblyaiSessions.delete(callId);
+    await this.assemblyai.stopSession(callId);
     callComplianceState.delete(callId);
     callViolationsSaved.delete(callId);
     client.callId = null;
@@ -196,6 +237,7 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     try {
       const buf = Buffer.from(data, 'base64');
       this.transcription.sendAudio(callId, buf);
+      this.assemblyai.sendAudio(callId, buf);
     } catch {}
   }
 

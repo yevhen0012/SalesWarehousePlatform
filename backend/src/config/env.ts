@@ -17,6 +17,7 @@ const raw = {
   ringcentralServer: process.env.RINGCENTRAL_SERVER ?? '',
   ringcentralCallbackUrl: process.env.RINGCENTRAL_CALLBACK_URL ?? '',
   deepgramApiKey: process.env.DEEPGRAM_API_KEY ?? '',
+  assemblyaiApiKey: process.env.ASSEMBLYAI_API_KEY ?? '',
 };
 
 export const env = {
@@ -44,6 +45,7 @@ export const env = {
   ringcentralServer: raw.ringcentralServer,
   ringcentralCallbackUrl: (raw.ringcentralCallbackUrl || '').trim().replace(/\/+$/, '') || '',
   deepgramApiKey: (raw.deepgramApiKey || '').trim(),
+  assemblyaiApiKey: (raw.assemblyaiApiKey || '').trim(),
 };
 
 export const AUTH_COOKIE_NAME = 'session';

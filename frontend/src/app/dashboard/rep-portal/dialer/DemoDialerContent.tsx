@@ -250,6 +250,12 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   const recognitionRef = useRef<{ start: () => void; stop: () => void } | null>(null);
   const [isListening, setIsListening] = useState(false);
   const [manualSimulateText, setManualSimulateText] = useState("");
+  /** AssemblyAI STT stream for AI assistant: accumulated final + current partial */
+  const [assistantTranscriptAccumulated, setAssistantTranscriptAccumulated] = useState("");
+  const [assistantTranscriptPartial, setAssistantTranscriptPartial] = useState("");
+  /** RAG suggestion derived from assistant transcript (backend) */
+  const [assistantSuggestion, setAssistantSuggestion] = useState("");
+  const assistantTranscript = [assistantTranscriptAccumulated, assistantTranscriptPartial].filter(Boolean).join(" ");
 
   const handleWsMessage = useCallback((data: unknown) => {
     const msg = (data as {
@@ -260,6 +266,9 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
       satisfiedRules?: string[];
       violatedRules?: Array<{ id?: string; name: string; severity: string; matchedIn: string }>;
       score?: number;
+      transcript?: string;
+      isFinal?: boolean;
+      endOfTurn?: boolean;
     }) ?? {};
     const text = typeof msg.text === "string" ? msg.text.trim() : "";
     if (msg.type === "transcript" && text) {
@@ -291,6 +300,17 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
           }
         }
       }
+    }
+    if (msg.type === "assistant-transcript" && typeof msg.transcript === "string") {
+      if (msg.isFinal) {
+        setAssistantTranscriptAccumulated((prev) => (prev ? `${prev} ${msg.transcript}`.trim() : msg.transcript) ?? "");
+        setAssistantTranscriptPartial("");
+      } else {
+        setAssistantTranscriptPartial(msg.transcript);
+      }
+    }
+    if (msg.type === "assistant-suggestion" && typeof (msg as { text?: string }).text === "string") {
+      setAssistantSuggestion((msg as { text: string }).text);
     }
   }, []);
 
@@ -418,11 +438,47 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     }
   }, [callState, currentCallId, send, wsStatus]);
 
+  /** Optional: tab/call audio stream (getDisplayMedia) so STT hears both sides of the call */
+  const [callStream, setCallStream] = useState<MediaStream | null>(null);
+  const [callStreamRequesting, setCallStreamRequesting] = useState(false);
+
   const { status: micStatus } = useMicrophoneStream({
     enabled: callState === "in_progress" && !!currentCallId && !!send && !muted,
     callId: currentCallId ?? null,
     send,
+    callStream: callState === "in_progress" ? callStream : null,
   });
+
+  const startCallStream = useCallback(async () => {
+    if (!navigator.mediaDevices?.getDisplayMedia) return;
+    setCallStreamRequesting(true);
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+        audio: true,
+      });
+      setCallStream(stream);
+      stream.getVideoTracks().forEach((t) => t.stop());
+      stream.getTracks().forEach((t) => {
+        t.onended = () => setCallStream((prev) => (prev === stream ? null : prev));
+      });
+    } catch {
+      setCallStream(null);
+    } finally {
+      setCallStreamRequesting(false);
+    }
+  }, []);
+
+  const stopCallStream = useCallback(() => {
+    callStream?.getTracks().forEach((t) => t.stop());
+    setCallStream(null);
+  }, [callStream]);
+
+  useEffect(() => {
+    if (callState !== "in_progress") {
+      stopCallStream();
+    }
+  }, [callState, stopCallStream]);
 
   /** Auto-start browser speech recognition when in a call with mic streaming so user gets live transcript without clicking the button (works even when backend has no Deepgram). */
   const inCall = callState === "in_progress";
@@ -546,6 +602,9 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     setViolatedRules([]);
     setComplianceScore(null);
     setTranscripts([]);
+    setAssistantTranscriptAccumulated("");
+    setAssistantTranscriptPartial("");
+    setAssistantSuggestion("");
     setSavedCall(null);
     requestAnimationFrame(() => document.querySelector("main")?.scrollTo({ top: 0, behavior: "auto" }));
   };
@@ -727,6 +786,25 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                       <Mic className="h-3.5 w-3.5" /> Mic active
                     </span>
                   )}
+                  {isActive && !callStream && (
+                    <button
+                      type="button"
+                      onClick={startCallStream}
+                      disabled={callStreamRequesting}
+                      className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-700 hover:bg-violet-200 disabled:opacity-50"
+                    >
+                      {callStreamRequesting ? "Sharing…" : "Include call audio (share tab)"}
+                    </button>
+                  )}
+                  {isActive && callStream && (
+                    <button
+                      type="button"
+                      onClick={stopCallStream}
+                      className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 hover:bg-emerald-200"
+                    >
+                      Call audio included ✓
+                    </button>
+                  )}
                   {isActive && micStatus === "denied" && (
                     <span className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700">
                       <MicOff className="h-3.5 w-3.5" /> Allow mic for live transcription
@@ -833,6 +911,18 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                     <h2 className="text-base font-semibold text-gray-900">AI Call Assistant</h2>
                   </div>
                   <div className="space-y-4 px-5 py-6">
+                    {assistantTranscript && (
+                      <div className="rounded-lg border border-violet-200 bg-violet-50/50 p-3">
+                        <p className="text-xs font-medium uppercase tracking-wide text-violet-700">STT (AssemblyAI)</p>
+                        <p className="mt-1 text-sm text-gray-800">{assistantTranscript}</p>
+                      </div>
+                    )}
+                    {assistantSuggestion && (
+                      <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 p-3">
+                        <p className="text-xs font-medium uppercase tracking-wide text-emerald-700">RAG suggestion</p>
+                        <p className="mt-1 text-sm text-gray-800">{assistantSuggestion}</p>
+                      </div>
+                    )}
                     <p className="text-sm font-medium text-gray-700">Quick Answers:</p>
                     <div className="flex flex-wrap gap-2">
                       {QUICK_ANSWERS.map((q) => (
@@ -844,7 +934,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                     <div className="flex gap-2">
                       <input
                         type="text"
-                        placeholder="Ask anything about your prod"
+                        placeholder="Ask anything about your product"
                         className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-500 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500"
                       />
                       <button type="button" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-violet-600 text-white hover:bg-violet-700">
@@ -852,7 +942,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                       </button>
                     </div>
                     <p className="flex items-center justify-center gap-1.5 text-xs text-gray-500">
-                      <Sparkles className="h-3.5 w-3.5" /> Ask a question to get instant answers
+                      <Sparkles className="h-3.5 w-3.5" /> STT stream (AssemblyAI) + RAG suggestions during the call
                     </p>
                   </div>
                 </section>
