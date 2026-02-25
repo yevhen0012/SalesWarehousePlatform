@@ -81,11 +81,7 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
         },
       });
 
-      // 3. Remove legacy profile row if it existed with google-xxx id
-      const legacyProfileId = `google-${profile.id}`;
-      if (legacyProfileId !== userId) {
-        await this.prisma.profile.deleteMany({ where: { id: legacyProfileId } });
-      }
+      // Profile id is now UUID (same as user.id). No legacy "google-xxx" profile cleanup needed.
 
       const user: PassportUser = {
         id: userId,

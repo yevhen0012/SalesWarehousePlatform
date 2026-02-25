@@ -56,17 +56,24 @@ model RolePermission {
 }
 
 model User {
-  id             String    @id @default(uuid()) @db.Uuid
-  email          String    @unique
-  passwordHash   String    @map("password_hash")
-  supabaseUserId String?   @unique @map("supabase_user_id") @db.Uuid
-  emailVerified  Boolean   @default(false) @map("email_verified")
-  createdAt      DateTime  @default(now()) @map("created_at")
+  id                      String    @id @default(uuid()) @db.Uuid
+  email                   String    @unique
+  passwordHash            String    @map("password_hash")
+  supabaseUserId          String?   @unique @map("supabase_user_id") @db.Uuid
+  emailVerified           Boolean   @default(false) @map("email_verified")
+  createdAt               DateTime  @default(now()) @map("created_at")
+  profile                 Profile?
+  organizationMembers     OrganizationMember[]
+  ringcentralTokens       RingcentralToken[]
+  userNotificationSettings UserNotificationSettings?
+  calls                   Call[]
+  violations              Violation[]
+  invitationsSent         Invitation[] @relation("InvitationInvitedBy")
   @@map("users")
 }
 
 model Profile {
-  id             String        @id // same as User.id
+  id             String        @id @db.Uuid // same as User.id; FK to users(id) ON DELETE CASCADE
   email          String?
   fullName       String?       @map("full_name")
   avatarUrl      String?       @map("avatar_url")
@@ -78,6 +85,7 @@ model Profile {
   currency       String?       @default("USD")
   createdAt      DateTime     @default(now()) @map("created_at")
   updatedAt      DateTime     @updatedAt @map("updated_at")
+  user           User         @relation(fields: [id], references: [id], onDelete: Cascade)
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   @@map("profiles")
 }
@@ -103,11 +111,12 @@ model Invitation {
   id        String   @id @default(uuid()) @db.Uuid
   email     String
   orgId     String   @map("org_id") @db.Uuid
-  invitedBy String  @map("invited_by")
+  invitedBy String   @map("invited_by") @db.Uuid
   token     String   @unique
   expiresAt DateTime @map("expires_at")
   createdAt DateTime @default(now()) @map("created_at")
   org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  inviter   User     @relation("InvitationInvitedBy", fields: [invitedBy], references: [id], onDelete: Cascade)
   @@index([email])
   @@index([token])
   @@map("invitations")
@@ -116,10 +125,11 @@ model Invitation {
 model OrganizationMember {
   id        String   @id @default(uuid()) @db.Uuid
   orgId     String   @map("org_id") @db.Uuid
-  userId    String   @map("user_id")
+  userId    String   @map("user_id") @db.Uuid
   role      OrgRole  @default(member)
   createdAt DateTime @default(now()) @map("created_at")
   org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@unique([orgId, userId])
   @@index([userId])
   @@index([orgId])
@@ -128,15 +138,16 @@ model OrganizationMember {
 
 model RingcentralToken {
   id                    String    @id @default(uuid()) @db.Uuid
-  userId                String    @map("user_id")
+  userId                String    @map("user_id") @db.Uuid
   accessToken           String    @map("access_token")
   refreshToken          String    @map("refresh_token")
   expiresAt             DateTime  @map("expires_at")
-  extensionId           String?   @map("extension_id") // RC extension id; used to map webhook ownerId → user
+  extensionId           String?   @map("extension_id")
   subscriptionId        String?   @map("subscription_id")
   subscriptionExpiresAt DateTime? @map("subscription_expires_at")
   createdAt             DateTime  @default(now()) @map("created_at")
   updatedAt             DateTime  @updatedAt @map("updated_at")
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@unique([userId])
   @@index([extensionId])
   @@map("ringcentral_tokens")
@@ -144,13 +155,14 @@ model RingcentralToken {
 
 model UserNotificationSettings {
   id           String   @id @default(uuid()) @db.Uuid
-  userId       String   @unique @map("user_id")
+  userId       String   @unique @map("user_id") @db.Uuid
   emailAlerts  Boolean  @default(true) @map("email_alerts")
   flaggedCalls Boolean  @default(true) @map("flagged_calls")
   dailyDigest  Boolean  @default(false) @map("daily_digest")
   weeklyReport Boolean  @default(true) @map("weekly_report")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@map("user_notification_settings")
 }
 
@@ -184,19 +196,20 @@ model OrgQualitySettings {
 
 model Call {
   id                String    @id @default(uuid()) @db.Uuid
-  userId            String    @map("user_id")
+  userId            String    @map("user_id") @db.Uuid
   organizationId    String?   @map("organization_id") @db.Uuid
   ringcentralCallId String?   @map("ringcentral_call_id")
-  status            String    @default("active") // active, completed
+  status            String    @default("active")
   startedAt         DateTime  @default(now()) @map("started_at")
   endedAt           DateTime? @map("ended_at")
-  duration          Int?      // seconds
-  complianceScore   Int?      @map("compliance_score") // 0-100
+  duration          Int?
+  complianceScore   Int?      @map("compliance_score")
   callOutcome       String?   @map("call_outcome")
   callNotes         String?   @map("call_notes") @db.Text
   recordingUrl      String?   @map("recording_url") @db.Text
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @updatedAt @map("updated_at")
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   transcripts       Transcript[]
   violations        Violation[]
   @@index([userId])
@@ -244,13 +257,14 @@ model Violation {
   id            String   @id @default(uuid()) @db.Uuid
   callId        String   @map("call_id") @db.Uuid
   ruleId        String   @map("rule_id") @db.Uuid
-  userId        String   @map("user_id")
-  violationType String   @map("violation_type") // e.g. Script deviation, Recording Consent Notice
-  source        String?  @default("voice") @db.Text // "simulation" | "voice"
+  userId        String   @map("user_id") @db.Uuid
+  violationType String   @map("violation_type")
+  source        String?  @default("voice") @db.Text
   verified      Boolean  @default(false) @map("verified")
   createdAt     DateTime @default(now()) @map("created_at")
   call          Call     @relation(fields: [callId], references: [id], onDelete: Cascade)
   rule          ComplianceRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@index([callId])
   @@index([userId])
   @@index([ruleId])
