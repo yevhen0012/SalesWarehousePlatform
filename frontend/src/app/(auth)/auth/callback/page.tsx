@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { getDashboardRedirectForRole } from "@/lib/roles";
-import { api, notifyLoginSuccess } from "@/lib/api";
+import { api, notifyLoginSuccess, setToken } from "@/lib/api";
 
 function AuthCallbackContent() {
   const router = useRouter();
@@ -13,11 +13,19 @@ function AuthCallbackContent() {
 
   useEffect(() => {
     const userParam = searchParams.get("user");
+    const tokenParam = searchParams.get("token");
 
     // Google (or other) callback: backend sets cookie, redirects with ?user= (and optionally ?token= for legacy)
     if (userParam) {
       try {
         const user = JSON.parse(decodeURIComponent(userParam)) as { id: string; email?: string; platformRole?: "rep" | "admin" | "super_admin" };
+        if (tokenParam) {
+          try {
+            setToken(decodeURIComponent(tokenParam));
+          } catch {
+            // ignore malformed token param
+          }
+        }
         notifyLoginSuccess();
         queueMicrotask(() => setStatus("success"));
         router.replace(user.platformRole ? getDashboardRedirectForRole(user.platformRole) : "/dashboard");
@@ -41,6 +49,9 @@ function AuthCallbackContent() {
         api
           .exchangeSupabaseSession(accessToken)
           .then((res) => {
+            if (res.token) {
+              setToken(res.token);
+            }
             if (res.user) notifyLoginSuccess();
             setStatus("success");
             router.replace(getDashboardRedirectForRole(res.user.platformRole));

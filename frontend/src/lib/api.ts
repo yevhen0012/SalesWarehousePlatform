@@ -21,10 +21,10 @@ export type AuthUser = {
   permissions?: string[];
 };
 
-export type LoginResponse = { user: AuthUser; token: string };
+export type LoginResponse = { user: AuthUser; token?: string };
 export type SignupResponse = { user: { id: string; email: string; name?: string }; token?: string };
 export type ForgotPasswordResponse = { message: string };
-export type VerifyEmailResponse = { user: AuthUser; token: string };
+export type VerifyEmailResponse = { user: AuthUser; token?: string };
 export type OAuthAuthResponse = { url: string };
 
 export type OrgRole = "admin" | "member" | "viewer";
@@ -56,9 +56,30 @@ export type AdminRoleWithPermissions = {
 
 export type OrgResponse = { id: string; name: string; slug: string; role?: OrgRole };
 
-/** Auth uses httpOnly cookie. No token in localStorage. */
-export async function getToken(): Promise<string | null> {
-  return null;
+const TOKEN_STORAGE_KEY = "auth_token";
+
+/** Store/remove JWT for Authorization header fallback (Safari-safe). */
+export function setToken(token: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!token) {
+      window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    }
+  } catch {
+    // Ignore storage errors (e.g. Safari private mode)
+  }
+}
+
+/** Read JWT for Authorization header fallback. */
+export function getToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
 }
 
 const LOGOUT_REDIRECT_PARAM = "logged_out";
@@ -124,6 +145,13 @@ async function request<T>(
     "Content-Type": "application/json",
     ...(init.headers as Record<string, string>),
   };
+  // Attach Bearer token for authenticated calls as a fallback when cookies are blocked (e.g. Safari ITP).
+  if (auth) {
+    const token = getToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  }
   const res = await fetch(url.toString(), {
     ...init,
     headers,
