@@ -11,7 +11,7 @@ import { Separator } from "@/components/ui/Separator";
 import { SwpLogo } from "@/components/auth/SwpLogo";
 import { validateEmail, validatePassword } from "@/lib/validation";
 import { getDashboardRedirectForRole } from "@/lib/roles";
-import { api, API_URL, notifyLoginSuccess, getLogoutRedirectParam, clearAuthState, type ApiError } from "@/lib/api";
+import { api, API_URL, notifyLoginSuccess, getLogoutRedirectParam, clearAuthState, setToken, type ApiError } from "@/lib/api";
 import { useUser } from "@/contexts/UserContext";
 
 function LoginContent() {
@@ -71,6 +71,9 @@ function LoginContent() {
     try {
       const res = await api.login(email, password);
       if (res.user) {
+        if (res.token) {
+          setToken(res.token);
+        }
         notifyLoginSuccess();
         router.push(getDashboardRedirectForRole(res.user.platformRole));
         return;
