@@ -70,7 +70,7 @@ export class AuthController {
       setAuthCookie(res, result.token);
     }
     return res.status(result.status as number).json(
-      'error' in result ? { error: result.error } : { user: result.user },
+      'error' in result ? { error: result.error } : { user: result.user, token: result.token },
     );
   }
 
@@ -118,7 +118,7 @@ export class AuthController {
       setAuthCookie(res, result.token);
     }
     return res.status(result.status as number).json(
-      'error' in result ? { error: result.error } : { user: result.user },
+      'error' in result ? { error: result.error } : { user: result.user, token: result.token },
     );
   }
 
@@ -151,7 +151,7 @@ export class AuthController {
       setAuthCookie(res, result.token);
     }
     return res.status(result.status as number).json(
-      'error' in result ? { error: result.error } : { user: result.user },
+      'error' in result ? { error: result.error } : { user: result.user, token: result.token },
     );
   }
 
@@ -180,7 +180,7 @@ export class AuthController {
       setAuthCookie(res, result.token);
     }
     return res.status(result.status as number).json(
-      'error' in result ? { error: result.error } : { user: result.user },
+      'error' in result ? { error: result.error } : { user: result.user, token: result.token },
     );
   }
 
@@ -222,7 +222,8 @@ export class AuthController {
     setAuthCookie(res, token);
     const redirectUser = await this.authService.getOAuthRedirectUser(user.id, user.email);
     const userJson = encodeURIComponent(JSON.stringify(redirectUser));
-    res.redirect(`${env.frontendUrl}/auth/callback?user=${userJson}`);
+    const tokenParam = encodeURIComponent(token);
+    res.redirect(`${env.frontendUrl}/auth/callback?user=${userJson}&token=${tokenParam}`);
   }
 
   @Post('ringcentral')
