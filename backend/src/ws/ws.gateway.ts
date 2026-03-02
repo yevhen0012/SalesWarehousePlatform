@@ -242,7 +242,7 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   /**
-   * Simulate transcript chunk (demo mode when Deepgram not configured).
+   * Simulate transcript chunk (demo mode when server-side STT is not configured).
    * Runs compliance evaluation and broadcasts to call subscribers.
    * Uses hardcoded rules for satisfied checks + DB rules for Prohibited Language violations.
    */

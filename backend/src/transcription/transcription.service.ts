@@ -1,5 +1,5 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
-import { createClient, LiveTranscriptionEvents } from '@deepgram/sdk';
+import WebSocket from 'ws';
 import { env } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
 import { evaluateCompliance, DEFAULT_COMPLIANCE_RULES } from '../compliance/compliance.service';
@@ -14,29 +14,27 @@ export type TranscriptChunk = {
 export type OnTranscriptCallback = (chunk: TranscriptChunk) => void;
 export type OnComplianceCallback = (data: { satisfiedRules: string[]; score: number }) => void;
 
-type DeepgramTranscriptData = {
-  channel?: { alternatives?: Array<{ transcript?: string; words?: Array<{ speaker?: number }> }> };
-  is_final?: boolean;
-};
+const ASSEMBLYAI_WS_URL_V2 = 'wss://api.assemblyai.com/v2/realtime/ws';
+const SAMPLE_RATE = 16000;
 
 @Injectable()
 export class TranscriptionService implements OnModuleDestroy {
   private liveConnections = new Map<
     string,
     {
-      live: { send: (data: Buffer | Uint8Array) => void; requestClose: () => void };
+      ws: WebSocket;
       satisfiedRules: string[];
       transcriptBuffer: TranscriptChunk[];
     }
   >();
 
-  /** Buffer audio that arrives before Deepgram connection is open. */
+  /** Buffer audio that arrives before AssemblyAI connection is open. */
   private audioBuffer = new Map<string, Buffer[]>();
 
   constructor(private readonly prisma: PrismaService) {}
 
   isConfigured(): boolean {
-    return !!env.deepgramApiKey;
+    return !!env.assemblyaiApiKey;
   }
 
   /**
@@ -48,60 +46,69 @@ export class TranscriptionService implements OnModuleDestroy {
     onTranscript: OnTranscriptCallback,
     onCompliance: OnComplianceCallback,
   ): Promise<boolean> {
-    if (!env.deepgramApiKey) return false;
+    if (!env.assemblyaiApiKey?.trim()) return false;
 
     this.audioBuffer.set(callId, []);
-    const dg = createClient(env.deepgramApiKey);
-    const live = dg.listen.live({
-      model: 'nova-2',
-      language: 'en',
-      smart_format: true,
-      diarize: true,
-      punctuate: true,
-      encoding: 'linear16',
-      sample_rate: 16000,
+
+    const url = `${ASSEMBLYAI_WS_URL_V2}?sample_rate=${SAMPLE_RATE}`;
+    const ws = new WebSocket(url, {
+      headers: {
+        Authorization: env.assemblyaiApiKey,
+      },
     });
 
     const state = { satisfiedRules: [] as string[], transcriptBuffer: [] as TranscriptChunk[] };
 
-    live.on(LiveTranscriptionEvents.Open, () => {
-      const conn = { live: live as any, ...state };
+    ws.on('open', () => {
+      const conn = { ws, ...state };
       this.liveConnections.set(callId, conn);
       const buffered = this.audioBuffer.get(callId) ?? [];
       this.audioBuffer.delete(callId);
-      for (const buf of buffered) conn.live.send(buf);
-    });
-
-    live.on(LiveTranscriptionEvents.Transcript, (data: DeepgramTranscriptData) => {
-      const alt = data.channel?.alternatives?.[0];
-      const text = alt?.transcript?.trim();
-      if (!text) return;
-
-      const speakerNum = alt?.words?.[0]?.speaker ?? 0;
-      const speaker: 'rep' | 'customer' = speakerNum === 0 ? 'rep' : 'customer';
-
-      const chunk: TranscriptChunk = {
-        speaker,
-        text,
-        timestamp: Math.floor(Date.now() / 1000),
-        isFinal: data.is_final ?? true,
-      };
-      const conn = this.liveConnections.get(callId);
-      if (conn) conn.transcriptBuffer.push(chunk);
-      onTranscript(chunk);
-
-      if (chunk.isFinal && conn) {
-        const { satisfiedRules, score } = evaluateCompliance(text, conn.satisfiedRules, DEFAULT_COMPLIANCE_RULES);
-        conn.satisfiedRules = satisfiedRules;
-        onCompliance({ satisfiedRules, score });
+      for (const buf of buffered) {
+        if (ws.readyState === WebSocket.OPEN) ws.send(buf);
       }
     });
 
-    live.on(LiveTranscriptionEvents.Error, () => {
-      // Deepgram error — ignore or handle silently
+    ws.on('message', (data: Buffer | string) => {
+      try {
+        const raw = typeof data === 'string' ? data : data.toString('utf8');
+        const msg = JSON.parse(raw) as {
+          text?: string;
+          message_type?: string;
+        };
+        const text = msg.text?.trim();
+        if (!text) return;
+
+        const isFinal = msg.message_type === 'FinalTranscript';
+        const chunk: TranscriptChunk = {
+          speaker: 'rep',
+          text,
+          timestamp: Math.floor(Date.now() / 1000),
+          isFinal,
+        };
+        const conn = this.liveConnections.get(callId);
+        if (conn) conn.transcriptBuffer.push(chunk);
+        onTranscript(chunk);
+
+        if (isFinal && conn) {
+          const { satisfiedRules, score } = evaluateCompliance(
+            text,
+            conn.satisfiedRules,
+            DEFAULT_COMPLIANCE_RULES,
+          );
+          conn.satisfiedRules = satisfiedRules;
+          onCompliance({ satisfiedRules, score });
+        }
+      } catch {
+        // ignore parse errors
+      }
     });
 
-    live.on(LiveTranscriptionEvents.Close, () => {
+    ws.on('error', () => {
+      // AssemblyAI error — ignore or handle silently
+    });
+
+    ws.on('close', () => {
       this.liveConnections.delete(callId);
       this.audioBuffer.delete(callId);
     });
@@ -109,12 +116,21 @@ export class TranscriptionService implements OnModuleDestroy {
     return true;
   }
 
-  /** Send audio chunk to the active Deepgram connection for this call. */
+  /** Send audio chunk to the active AssemblyAI connection for this call. */
   sendAudio(callId: string, audio: Buffer | Uint8Array): boolean {
     const conn = this.liveConnections.get(callId);
     if (conn) {
-      conn.live.send(audio);
-      return true;
+      if (conn.ws.readyState === WebSocket.OPEN) {
+        conn.ws.send(audio);
+        return true;
+      }
+      const buf = Buffer.isBuffer(audio) ? audio : Buffer.from(audio);
+      const list = this.audioBuffer.get(callId);
+      if (list) {
+        list.push(buf);
+        return true;
+      }
+      return false;
     }
     const buf = Buffer.isBuffer(audio) ? audio : Buffer.from(audio);
     const list = this.audioBuffer.get(callId);
@@ -132,7 +148,14 @@ export class TranscriptionService implements OnModuleDestroy {
     const buffer = conn?.transcriptBuffer ?? persistTranscript ?? [];
     if (conn) {
       try {
-        conn.live.requestClose();
+        if (conn.ws.readyState === WebSocket.OPEN) {
+          try {
+            conn.ws.send(JSON.stringify({ terminate_session: true }));
+          } catch {
+            // ignore
+          }
+          conn.ws.close();
+        }
       } catch {}
       this.liveConnections.delete(callId);
     }
