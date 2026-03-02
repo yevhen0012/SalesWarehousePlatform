@@ -13,7 +13,7 @@ export type AssemblyAITurnCallback = (payload: {
 
 /**
  * AssemblyAI real-time streaming STT for the AI assistant (RAG).
- * Receives linear16 PCM at 16kHz mono (same as Deepgram path).
+ * Receives linear16 PCM at 16kHz mono (same audio path as compliance STT).
  * Emits transcript turns to the callback for RAG/suggestions.
  */
 @Injectable()
