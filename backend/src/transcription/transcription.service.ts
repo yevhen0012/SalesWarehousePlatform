@@ -176,7 +176,14 @@ export class TranscriptionService implements OnModuleDestroy {
   onModuleDestroy() {
     for (const [, conn] of this.liveConnections) {
       try {
-        conn.live.requestClose();
+        if (conn.ws.readyState === WebSocket.OPEN) {
+          try {
+            conn.ws.send(JSON.stringify({ terminate_session: true }));
+          } catch {
+            // ignore
+          }
+          conn.ws.close();
+        }
       } catch {}
     }
     this.liveConnections.clear();
