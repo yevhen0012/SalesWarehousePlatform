@@ -7,7 +7,7 @@ export type MicStatus = "idle" | "requesting" | "streaming" | "denied" | "error"
 /**
  * Captures microphone audio (and optionally call/speaker audio) and streams mixed PCM.
  * When callStream is provided, mixes mic + callStream so the backend gets the full call (both sides).
- * Outputs linear16 PCM at 16kHz mono for Deepgram and AssemblyAI.
+ * Outputs linear16 PCM at 16kHz mono for AssemblyAI.
  */
 export function useMicrophoneStream(options: {
   enabled: boolean;
