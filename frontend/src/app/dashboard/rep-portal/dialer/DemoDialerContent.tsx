@@ -37,23 +37,38 @@ import { toast } from "sonner";
 export const DIALER_BASE = "/dashboard/rep-portal/dialer";
 
 /**
- * RingCentral Embeddable widget — customization:
+ * RingCentral Embeddable widget — usage and configuration
  *
- * 1) URL params (add to RC_WIDGET_PARAMS below):
- *    - defaultCallWith: "browser" | "ringout" | "softphone" | "jupiter"
- *    - enableFromNumberSetting: "1" = From number for browser calls
- *    - showMyLocationNumbers: "1" = My Location in RingOut settings
+ * Docs:
+ * - App registration: https://ringcentral.github.io/ringcentral-embeddable/docs/app-registration/
+ * - App development: https://ringcentral.github.io/ringcentral-embeddable/docs/app-development/
+ * - Initialization (iframe): https://ringcentral.github.io/ringcentral-embeddable/docs/initialization/
  *
- * 2) postMessage API (from parent to iframe): e.g. call with
- *    defaultCallWith via type "rc-calling-settings-update"; add custom
- *    settings with "rc-adapter-register-third-party-service".
- *    Docs: https://ringcentral.github.io/ringcentral-embeddable/
+ * We embed via iframe as recommended:
+ *   <iframe allow="autoplay; microphone"
+ *           src="https://apps.ringcentral.com/integration/ringcentral-embeddable/latest/app.html?clientId=...&appServer=...&defaultCallWith=ringout" />
+ *
+ * clientId and appServer are passed from NEXT_PUBLIC env so we use a dedicated
+ * Embeddable app (no shared demo client). See:
+ *   - NEXT_PUBLIC_RINGCENTRAL_CLIENT_ID
+ *   - NEXT_PUBLIC_RINGCENTRAL_SERVER (defaults to https://platform.ringcentral.com)
  */
 const RC_EMBEDDABLE_BASE = "https://apps.ringcentral.com/integration/ringcentral-embeddable/latest/app.html";
+const RC_CLIENT_ID = process.env.NEXT_PUBLIC_RINGCENTRAL_CLIENT_ID;
+const RC_APP_SERVER = process.env.NEXT_PUBLIC_RINGCENTRAL_SERVER ?? "https://platform.ringcentral.com";
+
 const RC_WIDGET_PARAMS = new URLSearchParams({
   defaultCallWith: "ringout", // Use RingOut in widget: enter number and call — user's phone rings first, then destination
   enableFromNumberSetting: "1",
 });
+
+if (RC_CLIENT_ID) {
+  RC_WIDGET_PARAMS.set("clientId", RC_CLIENT_ID);
+}
+if (RC_APP_SERVER) {
+  RC_WIDGET_PARAMS.set("appServer", RC_APP_SERVER);
+}
+
 const RC_WIDGET_SRC = `${RC_EMBEDDABLE_BASE}?${RC_WIDGET_PARAMS.toString()}`;
 
 const DIALER_SCENARIOS = [
@@ -759,9 +774,10 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
               {showDialer && (
                 <div className="flex min-h-[400px] flex-1 flex-col overflow-hidden rounded-xl">
                     <iframe
+                      id="rc-widget"
                       title="RingCentral"
                       src={RC_WIDGET_SRC}
-                      allow="microphone; autoplay"
+                      allow="autoplay; microphone"
                       className="h-full min-h-0 w-full flex-1 border-0"
                     />
                   </div>
