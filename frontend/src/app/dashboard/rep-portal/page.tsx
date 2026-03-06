@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
 import { Button } from "@/components/ui/Button";
+import { CallLogsSection } from "@/components/dashboard/CallLogsSection";
 
 const SKILLS = [
   { id: "opening", label: "Opening", icon: Rocket, color: "text-red-500" },
@@ -96,6 +97,19 @@ export default function RepPortalPage() {
                 <p className="mt-1 text-sm text-gray-500">{label}</p>
               </div>
             ))}
+          </div>
+        </section>
+
+        {/* Call History */}
+        <section className={cardBase}>
+          <div className="flex items-center gap-2 border-b border-gray-100 px-5 py-4">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-violet-100 text-violet-600">
+              <Clock className="h-5 w-5" />
+            </span>
+            <h2 className="text-base font-semibold text-gray-900">Recent Calls</h2>
+          </div>
+          <div className="mt-6">
+            <CallLogsSection />
           </div>
         </section>
 

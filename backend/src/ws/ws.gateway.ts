@@ -39,12 +39,37 @@ const callComplianceState = new Map<string, CallComplianceState>();
 /** Track which rule violations we've already saved per call to avoid duplicates */
 const callViolationsSaved = new Map<string, Set<string>>();
 
-@WebSocketGateway({ path: '/ws' })
-export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
-  private readonly logger = new Logger(WsGateway.name);
+@WebSocketGateway({
+  cors: {
+    origin: env.frontendUrl,
+    credentials: true,
+  },
+  transports: ['websocket'],
+})
+export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
+  private logger = new Logger(WSGateway.name);
 
   @WebSocketServer()
   server!: Server;
+
+  private sessions = new Map<string, WebSocketClient>();
+  private transcriptionSessions = new Set<string>();
+
+  // WebRTC configuration for better audio compatibility
+  private readonly webrtcConfig = {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+    ],
+    iceCandidatePoolSize: 10,
+    bundlePolicy: 'max-bundle' as const,
+    audio: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      codecPreferences: ['opus/48000', 'PCMU/8000'],
+    },
+  };
 
   constructor(
     private readonly jwtService: JwtService,

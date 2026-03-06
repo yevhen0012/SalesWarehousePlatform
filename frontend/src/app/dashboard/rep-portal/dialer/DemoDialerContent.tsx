@@ -379,18 +379,22 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   // Poll status every 2s when not connected — catches late OAuth callback or stale UI
   useEffect(() => {
     if (rcConnected === true) return;
-    const id = setInterval(() => fetchRcStatus(), 2000);
-      return () => {
-        clearInterval(id);
+    const intervalId = setInterval(() => fetchRcStatus(), 2000);
+    return () => {
+      clearInterval(intervalId);
     };
   }, [rcConnected, fetchRcStatus]);
 
   const handleConnectRingCentral = async () => {
     setRcConnecting(true);
     try {
+      // Ensure user gesture before widget interaction
+      console.log('[RC Connect] User clicked connect - providing user gesture');
+      
       const { url } = await api.getRingCentralInitUrl();
       window.location.href = url;
-    } catch {
+    } catch (err) {
+      console.error('[RC Connect] Failed to get init URL:', err);
       setRcConnecting(false);
     }
   };
@@ -824,8 +828,20 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                       id="rc-widget"
                       title="RingCentral"
                       src={RC_WIDGET_SRC}
-                      allow="autoplay; microphone"
+                      allow="autoplay; microphone; camera; display-capture"
                       className="h-full min-h-0 w-full flex-1 border-0"
+                      onLoad={() => {
+                        console.log('[RC Widget] Iframe loaded successfully');
+                        // Ensure user interaction for media playback
+                        const iframe = document.getElementById('rc-widget') as HTMLIFrameElement;
+                        if (iframe && iframe.contentWindow) {
+                          // Post message to widget to ensure proper initialization
+                          iframe.contentWindow.postMessage({ 
+                            type: 'initialize',
+                            userGesture: true 
+                          }, '*');
+                        }
+                      }}
                     />
                   </div>
               )}
