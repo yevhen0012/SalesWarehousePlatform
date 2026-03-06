@@ -253,8 +253,6 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
     client.callId = null;
   }
 
-  private transcriptionSessions = new Set<string>();
-
   @SubscribeMessage('audio')
   handleAudio(client: WebSocketClient, payload: { callId: string; data: string }) {
     const { callId, data } = payload ?? {};

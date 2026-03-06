@@ -21,7 +21,7 @@ import { PlatformRoles } from '../common/decorators/platform-roles.decorator';
 import { CurrentUser } from '../common/decorators/user.decorator';
 import { PlatformRole } from '../common/types';
 import { JWTPayload } from '../common/types';
-import { WsGateway } from '../ws/ws.gateway';
+import { WSGateway } from '../ws/ws.gateway';
 
 @Controller('admin')
 @UseGuards(JwtAuthGuard, PlatformRoleGuard)
@@ -30,7 +30,7 @@ export class AdminController {
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
     private readonly permissions: PermissionsService,
-    private readonly wsGateway: WsGateway,
+    private readonly wsGateway: WSGateway,
   ) {}
 
   @Patch('users/:userId/platform-role')

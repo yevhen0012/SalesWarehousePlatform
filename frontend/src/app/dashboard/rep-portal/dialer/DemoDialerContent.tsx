@@ -6,6 +6,13 @@ import { useWebSocket } from "@/lib/websocket";
 import { useMicrophoneStream } from "@/hooks/useMicrophoneStream";
 import { api } from "@/lib/api";
 
+// Extend Window interface to include webkitAudioContext for Safari compatibility
+declare global {
+  interface Window {
+    webkitAudioContext?: typeof AudioContext;
+  }
+}
+
 const MEDIA_ACCESS_SHOWN_KEY = "dialer_media_access_shown";
 import {
   Mic,
@@ -385,10 +392,46 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     };
   }, [rcConnected, fetchRcStatus]);
 
+  // Enhanced WebRTC and SIP initialization with user interaction requirements
+  const initializeWebRTC = async () => {
+    try {
+      console.log('[WebRTC] Initializing with user gesture');
+      
+      // Request microphone access with user gesture
+      const stream = await navigator.mediaDevices.getUserMedia({ 
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          sampleRate: 16000
+        }
+      });
+      
+      console.log('[WebRTC] Media stream acquired:', {
+        hasAudio: stream.getAudioTracks().length > 0,
+        tracks: stream.getAudioTracks().map(t => t.label)
+      });
+      
+      // Resume audio context if suspended
+      const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioContext.state === 'suspended') {
+        await audioContext.resume();
+        console.log('[WebRTC] Audio context resumed');
+      }
+      
+      return { stream, audioContext };
+    } catch (error) {
+      console.error('[WebRTC] Failed to initialize:', error);
+      throw error;
+    }
+  };
+
   const handleConnectRingCentral = async () => {
     setRcConnecting(true);
     try {
-      // Ensure user gesture before widget interaction
+      // Initialize WebRTC with user gesture before RingCentral
+      await initializeWebRTC();
+      
       console.log('[RC Connect] User clicked connect - providing user gesture');
       
       const { url } = await api.getRingCentralInitUrl();
