@@ -264,8 +264,13 @@ export class RingCentralService {
       uri?: string;
       callStatus?: string;
     };
+    // RingOut API returns 'id' as the primary identifier
+    const ringOutId = data.id;
+    if (!ringOutId) {
+      throw new Error('RingOut response missing required ID field');
+    }
     const result = {
-      id: String(data.id ?? data.uri ?? ''),
+      id: String(ringOutId),
       status: data.status ?? data.callStatus ?? 'Unknown',
       uri: data.uri,
     };
@@ -311,6 +316,12 @@ export class RingCentralService {
    * So we get notified for every call regardless of platform (RingOut, RC app, mobile, etc.).
    */
   async createTelephonySubscription(userId: string): Promise<{ subscriptionId: string; expiresAt: Date } | null> {
+    // Skip webhook subscriptions in development to avoid localhost reachability issues
+    if (env.nodeEnv === 'development') {
+      console.log('[RC] createTelephonySubscription: skipped in development mode (webhooks not reachable on localhost)');
+      return null;
+    }
+
     const token = await this.getValidAccessToken(userId);
     if (!token) {
       console.log('[RC] createTelephonySubscription: no token for user', userId);
@@ -364,6 +375,12 @@ export class RingCentralService {
    * Payload includes callId, from, to, duration, startTime, endTime. Use with POST /calls/webhook/ringcentral/ringout.
    */
   async createRingOutSubscription(userId: string): Promise<{ subscriptionId: string; expiresAt: Date } | null> {
+    // Skip webhook subscriptions in development to avoid localhost reachability issues
+    if (env.nodeEnv === 'development') {
+      console.log('[RC] createRingOutSubscription: skipped in development mode (webhooks not reachable on localhost)');
+      return null;
+    }
+
     const token = await this.getValidAccessToken(userId);
     if (!token) {
       console.log('[RC] createRingOutSubscription: no token for user', userId);
@@ -411,26 +428,41 @@ export class RingCentralService {
     userId: string,
     ringoutId: string,
   ): Promise<{ id: string; status: string; from?: { phoneNumber?: string }; to?: { phoneNumber?: string } } | null> {
+    console.log('[RC RingOut] Getting status', { userId, ringoutId });
     const token = await this.getValidAccessToken(userId);
-    if (!token) return null;
+    if (!token) {
+      console.log('[RC RingOut] No valid token for user', userId);
+      return null;
+    }
     const base = env.ringcentralServer.replace(/\/$/, '');
     const url = `${base}/restapi/v1.0/account/~/extension/~/ring-out/${encodeURIComponent(ringoutId)}`;
+    console.log('[RC RingOut] Status request URL', url);
     const res = await fetch(url, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      const errorText = await res.text();
+      console.log('[RC RingOut] Status request failed', { 
+        status: res.status, 
+        ringoutId, 
+        error: errorText.slice(0, 200) 
+      });
+      return null;
+    }
     const data = (await res.json()) as {
       id?: string;
       status?: string;
       from?: { phoneNumber?: string };
       to?: { phoneNumber?: string };
     };
-    return {
+    const result = {
       id: String(data.id ?? ringoutId),
       status: data.status ?? 'Unknown',
       from: data.from,
       to: data.to,
     };
+    console.log('[RC RingOut] Status retrieved', result);
+    return result;
   }
 
   /**

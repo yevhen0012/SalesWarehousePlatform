@@ -28,7 +28,6 @@ const prisma = new PrismaClient();
 prisma
   .$connect()
   .then(() => prisma.$disconnect())
-  })
   .then(() => process.exit(0))
   .catch((e) => {
     console.error('Connection failed:', e.message);

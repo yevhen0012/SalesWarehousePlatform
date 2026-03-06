@@ -16,7 +16,6 @@ const raw = {
   ringcentralClientSecret: process.env.RINGCENTRAL_CLIENT_SECRET ?? '',
   ringcentralServer: process.env.RINGCENTRAL_SERVER ?? '',
   ringcentralCallbackUrl: process.env.RINGCENTRAL_CALLBACK_URL ?? '',
-  deepgramApiKey: process.env.DEEPGRAM_API_KEY ?? '',
   assemblyaiApiKey: process.env.ASSEMBLYAI_API_KEY ?? '',
 };
 
@@ -43,8 +42,7 @@ export const env = {
   ringcentralClientId: raw.ringcentralClientId,
   ringcentralClientSecret: raw.ringcentralClientSecret,
   ringcentralServer: raw.ringcentralServer,
-  ringcentralCallbackUrl: (raw.ringcentralCallbackUrl || '').trim().replace(/\/+$/, '') || '',
-  deepgramApiKey: (raw.deepgramApiKey || '').trim(),
+  ringcentralCallbackUrl: (raw.ringcentralCallbackUrl || 'http://localhost:3001/auth/ringcentral/callback').trim().replace(/\/+$/, ''),
   assemblyaiApiKey: (raw.assemblyaiApiKey || '').trim(),
 };
 
