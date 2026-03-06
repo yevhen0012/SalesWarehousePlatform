@@ -98,6 +98,15 @@ export function useMicrophoneStream(options: {
           let binary = "";
           for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
           const base64 = btoa(binary);
+          
+          // Debug audio processing
+          console.log('[Audio Processing] Sending audio chunk:', {
+            callId,
+            hasData: !!input,
+            dataLength: input?.length,
+            timestamp: Date.now()
+          });
+          
           send({
             event: "audio",
             data: { callId, data: base64 },

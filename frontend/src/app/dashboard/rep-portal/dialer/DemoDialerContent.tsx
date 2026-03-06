@@ -461,26 +461,73 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     enabled: callState === "in_progress" && !!currentCallId && !!send && !muted,
     callId: currentCallId ?? null,
     send,
-    callStream: callState === "in_progress" ? callStream : null,
+    callStream,
   });
 
   const startCallStream = useCallback(async () => {
-    if (!navigator.mediaDevices?.getDisplayMedia) return;
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      console.log('[Call Stream] getDisplayMedia not supported');
+      alert('Screen sharing not supported in this browser. Try Chrome or Edge.');
+      return;
+    }
+    
     setCallStreamRequesting(true);
+    
     try {
+      // Request screen sharing with enhanced audio options
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: true,
-        audio: true,
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
       });
-      setCallStream(stream);
-      stream.getVideoTracks().forEach((t) => t.stop());
-      stream.getTracks().forEach((t) => {
-        t.onended = () => setCallStream((prev) => (prev === stream ? null : prev));
+      
+      // Debug audio tracks
+      const audioTracks = stream.getAudioTracks();
+      console.log('[Call Stream] Audio tracks captured:', {
+        count: audioTracks.length,
+        tracks: audioTracks.map(t => ({
+          label: t.label,
+          enabled: t.enabled,
+          muted: t.muted,
+          settings: t.getSettings()
+        }))
       });
-    } catch {
-      setCallStream(null);
-    } finally {
+      
+      if (audioTracks.length === 0) {
+        console.warn('[Call Stream] No audio tracks captured - browser may not support system audio capture');
+        // Try again with different audio constraints
+        try {
+          const fallbackStream = await navigator.mediaDevices.getDisplayMedia({
+            video: true,
+            audio: true, // Simple audio request
+          });
+          setCallStream(fallbackStream);
+          console.log('[Call Stream] Using fallback audio capture');
+        } catch (fallbackErr) {
+          console.error('[Call Stream] Fallback also failed:', fallbackErr);
+          setCallStream(stream); // Use video-only stream
+        }
+      } else {
+        setCallStream(stream);
+      }
+      
       setCallStreamRequesting(false);
+      
+    } catch (err: any) {
+      console.error('[Call Stream] Failed to capture system audio:', err);
+      setCallStreamRequesting(false);
+      
+      // User-friendly error messages
+      if (err.name === 'NotAllowedError') {
+        alert('Screen sharing permission denied. Please allow screen sharing to capture opponent audio.');
+      } else if (err.name === 'NotSupportedError') {
+        alert('Screen sharing not supported. Try using Chrome or Edge browser.');
+      } else {
+        alert(`Failed to capture screen: ${err.message}`);
+      }
     }
   }, []);
 
