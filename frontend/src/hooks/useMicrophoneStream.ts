@@ -99,17 +99,29 @@ export function useMicrophoneStream(options: {
           for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
           const base64 = btoa(binary);
           
-          // Debug audio processing
+          // Enhanced audio processing for better WebRTC compatibility
           console.log('[Audio Processing] Sending audio chunk:', {
             callId,
             hasData: !!input,
             dataLength: input?.length,
-            timestamp: Date.now()
+            timestamp: Date.now(),
+            sampleRate: sourceRate,
+            targetRate: targetRate,
+            audioLevel: Math.max(...input.map(Math.abs)) // Audio level for debugging
           });
           
           send({
             event: "audio",
-            data: { callId, data: base64 },
+            data: { 
+              callId, 
+              data: base64,
+              metadata: {
+                sampleRate: targetRate,
+                channels: 1,
+                codec: 'PCM16',
+                timestamp: Date.now()
+              }
+            },
           });
         };
 
