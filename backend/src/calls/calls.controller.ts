@@ -225,7 +225,12 @@ export class CallsController {
       organizationId: user.orgId ?? null,
       ringcentralCallId: ringOut.id || null,
     });
-    console.log('[RC RingOut] Call record created', { callId: call.id, ringcentralCallId: ringOut.id, status: ringOut.status });
+    console.log('[RC RingOut] Call record created', { 
+      callId: call.id, 
+      ringcentralCallId: ringOut.id, 
+      ringOutStatus: ringOut.status,
+      ringOutUri: ringOut.uri 
+    });
     return { id: call.id, ringcentralCallId: ringOut.id, status: ringOut.status };
   }
 
@@ -237,8 +242,15 @@ export class CallsController {
   @UseGuards(JwtAuthGuard)
   async ringOutStatus(@CurrentUser() user: JWTPayload, @Param('ringoutId') ringoutId: string) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
+    if (!ringoutId?.trim()) {
+      throw new BadRequestException('RingOut ID is required');
+    }
+    console.log('[RC RingOut Status] Request', { userId: user.sub, ringoutId });
     const status = await this.ringCentral.getRingOutStatus(user.sub, ringoutId);
-    if (!status) throw new UnauthorizedException('RingCentral session expired or RingOut not found');
+    if (!status) {
+      console.log('[RC RingOut Status] Not found or error', { userId: user.sub, ringoutId });
+      throw new BadRequestException('RingOut call not found or access denied. The call may have expired or been cancelled.');
+    }
     return status;
   }
 

@@ -288,6 +288,10 @@ export class AuthController {
       }
       const extensionId = await this.ringCentral.getExtensionId(accessToken);
       console.log('[RC Connect] Extension id:', extensionId);
+      if (!extensionId) {
+        console.log('[RC Connect] Failed to get extension ID - this may affect RingOut functionality');
+        // Continue without extension_id for now, but log the issue
+      }
       const expiresAt = new Date(Date.now() + expiresIn * 1000).toISOString();
       const updatedAt = new Date().toISOString();
       const supabase = this.supabase.getClient();
@@ -375,7 +379,7 @@ export class AuthController {
 
   @Get('ringcentral/redirect-uri')
   ringcentralRedirectUri() {
-    const redirectUri = env.ringcentralCallbackUrl || 'http://localhost:3001/auth/ringcentral/callback';
+    const redirectUri = env.ringcentralCallbackUrl;
     return {
       redirect_uri: redirectUri,
       message: 'Add this EXACT value in RingCentral Developer Portal → your app → Auth → Redirect URI.',
