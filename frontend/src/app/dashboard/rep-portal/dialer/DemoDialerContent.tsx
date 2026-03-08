@@ -31,6 +31,8 @@ import {
   Link2,
   Link2Off,
   AlertTriangle,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { toast } from "sonner";
@@ -140,7 +142,7 @@ const DEMO_TRANSCRIPT_PHRASES = [
   { speaker: "rep" as const, text: "This call is being recorded for quality assurance." },
 ];
 
-const CALL_OUTCOMES = ["Connected - Interested", "Connected - Not interested", "No answer", "Wrong number", "Callback scheduled", "Other"];
+const CALL_OUTCOMES = ["Conversion / Booked", "Qualified Lead", "Follow Up Required", "Not Interested", "Wrong Number", "No Decision Maker", "Other"];
 
 /** RingCentral-style dialpad keys: digit + optional letters (2–9) */
 const DIALPAD_KEYS: { digit: string; letters?: string }[] = [
@@ -240,6 +242,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   const [complianceScore, setComplianceScore] = useState<number | null>(null);
   const [transcripts, setTranscripts] = useState<TranscriptEntry[]>([]);
   const [muted, setMuted] = useState(false);
+  const [micRetryTrigger, setMicRetryTrigger] = useState(0);
   const [onHold, setOnHold] = useState(false);
   const [callSeconds, setCallSeconds] = useState(0);
   const [callOutcome, setCallOutcome] = useState("");
@@ -247,6 +250,10 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   const [callId, setCallId] = useState<string | null>(null);
   const [callStarting, setCallStarting] = useState(false);
   const [savedCall, setSavedCall] = useState<{ ringcentralCallId?: string | null } | null>(null);
+  /** Sound (playback) permission: locked until user allows via gesture. Keep one AudioContext alive so unlock persists. */
+  type SoundStatus = "locked" | "unlocked" | "checking";
+  const [soundStatus, setSoundStatus] = useState<SoundStatus>("locked");
+  const soundContextRef = useRef<AudioContext | null>(null);
   /** Number in "To" field (dialpad + manual input) */
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement>(null);
@@ -385,6 +392,91 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     };
   }, [rcConnected, fetchRcStatus]);
 
+  /** Check if sound is allowed. Only "unlocked" when the user has clicked Allow sound and our context is still running. */
+  const checkSoundPermission = useCallback(() => {
+    setSoundStatus("checking");
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) {
+      setSoundStatus("locked");
+      return;
+    }
+    // Only show "Sound on" if we previously unlocked via Allow sound and that context is still running
+    if (soundContextRef.current?.state === "running") {
+      setSoundStatus("unlocked");
+      return;
+    }
+    // Don't trust a brand-new context: in some browsers it can report "running" even when playback is blocked
+    setSoundStatus("locked");
+  }, []);
+
+  /** Unlock sound on user gesture. Keep one AudioContext alive so the document stays allowed to play. */
+  const allowSound = useCallback(async () => {
+    setSoundStatus("checking");
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) {
+      setSoundStatus("locked");
+      toast.error("Audio not supported in this browser.", { duration: 6000 });
+      return;
+    }
+    try {
+      if (soundContextRef.current) {
+        try {
+          soundContextRef.current.close();
+        } catch {
+          // ignore
+        }
+        soundContextRef.current = null;
+      }
+      const ctx = new Ctx();
+      soundContextRef.current = ctx;
+      if (ctx.state === "suspended") await ctx.resume();
+      // Play a silent buffer so the document is fully unlocked for playback (required in strict browsers)
+      try {
+        const buf = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        src.start(0);
+      } catch {
+        // ignore
+      }
+      const unlocked = ctx.state === "running";
+      setSoundStatus(unlocked ? "unlocked" : "locked");
+      if (unlocked) {
+        toast.success("Sound allowed. You can hear the call.", { duration: 4000 });
+      } else {
+        toast.error(
+          "Sound is blocked. Click the lock or info icon in the address bar → Site settings → set Sound or Autoplay to Allow, then refresh or click this button again.",
+          { duration: 8000 }
+        );
+      }
+    } catch {
+      setSoundStatus("locked");
+      toast.error(
+        "Could not enable sound. Check site settings (lock icon in address bar) and try again.",
+        { duration: 6000 }
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    if (rcConnected !== true) return;
+    checkSoundPermission();
+  }, [rcConnected, checkSoundPermission]);
+
+  useEffect(() => {
+    return () => {
+      if (soundContextRef.current) {
+        try {
+          soundContextRef.current.close();
+        } catch {
+          // ignore
+        }
+        soundContextRef.current = null;
+      }
+    };
+  }, []);
+
   // Enhanced WebRTC and SIP initialization with user interaction requirements
   const initializeWebRTC = async () => {
     try {
@@ -443,6 +535,24 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
 
   const currentCallId = searchParams.get("callId") ?? callId;
 
+  /** When on call page without callId, create a call and set URL so join-call, audio, end-call, and save work. */
+  const callPageMissingId = callState === "in_progress" && !currentCallId;
+  useEffect(() => {
+    if (!callPageMissingId) return;
+    let cancelled = false;
+    api
+      .startCall()
+      .then(({ id }) => {
+        if (cancelled) return;
+        setCallId(id);
+        router.replace(`${DIALER_BASE}/call?callId=${id}`, { scroll: false });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [callPageMissingId, router, api]);
+
   useEffect(() => {
     const handleReset = () => {
       router.replace(DIALER_BASE);
@@ -478,6 +588,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     callId: currentCallId ?? null,
     send,
     callStream,
+    retryTrigger: micRetryTrigger,
   });
 
   const startCallStream = useCallback(async () => {
@@ -670,7 +781,35 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     router.push(id ? `${DIALER_BASE}/ended?callId=${id}` : `${DIALER_BASE}/ended`);
   };
 
+  /** When user hangs up in the RC widget (red button), show Call Disposition by navigating to ended. */
+  const endCallTriggeredForCallRef = useRef<string | null>(null);
+  const callSecondsRef = useRef(0);
+  callSecondsRef.current = callSeconds;
+  useEffect(() => {
+    if (callState !== "in_progress" || !currentCallId) return;
+    const handleMessage = (e: MessageEvent) => {
+      const data = e.data;
+      if (!data || typeof data.type !== "string") return;
+      if (data.type === "rc-call-end-notify") {
+        if (endCallTriggeredForCallRef.current === currentCallId) return;
+        endCallTriggeredForCallRef.current = currentCallId;
+        endCall();
+      }
+      const noActiveCall = data.call == null || (Array.isArray(data.call) && data.call.length === 0);
+      if (data.type === "rc-active-call-notify" && noActiveCall && callSecondsRef.current > 0) {
+        if (endCallTriggeredForCallRef.current === currentCallId) return;
+        endCallTriggeredForCallRef.current = currentCallId;
+        endCall();
+      }
+    };
+    window.addEventListener("message", handleMessage);
+    return () => {
+      window.removeEventListener("message", handleMessage);
+    };
+  }, [callState, currentCallId, endCall]);
+
   const resetToDialer = () => {
+    endCallTriggeredForCallRef.current = null;
     router.replace(DIALER_BASE);
     setCallId(null);
     setCallSeconds(0);
@@ -846,12 +985,6 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                         <p className="text-xs text-gray-500">RingCentral · Dialpad, calls, voicemail</p>
                       </div>
                     </div>
-                    {micStatus === "streaming" && (
-                      <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-medium text-emerald-700">
-                        <Mic className="h-3.5 w-3.5" aria-hidden />
-                        Mic on
-                      </span>
-                    )}
                   </div>
                   <div className="h-[600px] shrink-0 overflow-hidden">
                     <iframe
@@ -885,6 +1018,56 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                   </h2>
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2">
+                  {isActive && micStatus === "denied" && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                          stream.getTracks().forEach((t) => t.stop());
+                          setMicRetryTrigger((c) => c + 1);
+                          toast.success("Microphone allowed. Live transcription can start.");
+                        } catch (err) {
+                          const name = (err as Error)?.name ?? "";
+                          const isBlocked = name === "NotAllowedError" || name === "PermissionDeniedError";
+                          if (isBlocked) {
+                            toast.error(
+                              "Microphone is blocked. Click the lock or info icon in the address bar → Site settings → set Microphone to Allow, then refresh or click this button again.",
+                              { duration: 8000 }
+                            );
+                          } else {
+                            toast.error(
+                              "Could not access microphone. Check that a mic is connected and not in use by another app.",
+                              { duration: 6000 }
+                            );
+                          }
+                        }
+                      }}
+                      className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 hover:bg-amber-200"
+                    >
+                      <MicOff className="h-3.5 w-3.5" /> Allow mic for live transcription
+                    </button>
+                  )}
+                  {isActive && (
+                    <>
+                      {soundStatus === "unlocked" && (
+                        <span className="flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                          <Volume2 className="h-3.5 w-3.5" /> Sound on
+                        </span>
+                      )}
+                      {(soundStatus === "locked" || soundStatus === "checking") && (
+                        <button
+                          type="button"
+                          onClick={allowSound}
+                          disabled={soundStatus === "checking"}
+                          className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 hover:bg-amber-200 disabled:opacity-50"
+                        >
+                          <VolumeX className="h-3.5 w-3.5" />
+                          {soundStatus === "checking" ? "Checking…" : "Allow sound for call audio"}
+                        </button>
+                      )}
+                    </>
+                  )}
                   {isActive && micStatus === "streaming" && (
                     <span className="flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">
                       <Mic className="h-3.5 w-3.5" /> Mic active
@@ -895,7 +1078,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                       type="button"
                       onClick={startCallStream}
                       disabled={callStreamRequesting}
-                      className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-700 hover:bg-violet-200 disabled:opacity-50"
+                      className="ml-auto rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-700 hover:bg-violet-200 disabled:opacity-50"
                     >
                       {callStreamRequesting ? "Sharing…" : "Include call audio (share tab)"}
                     </button>
@@ -904,15 +1087,10 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                     <button
                       type="button"
                       onClick={stopCallStream}
-                      className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 hover:bg-emerald-200"
+                      className="ml-auto rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 hover:bg-emerald-200"
                     >
                       Call audio included ✓
                     </button>
-                  )}
-                  {isActive && micStatus === "denied" && (
-                    <span className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700">
-                      <MicOff className="h-3.5 w-3.5" /> Allow mic for live transcription
-                    </span>
                   )}
                   {transcripts.length > 0 && (
                     <button
@@ -938,6 +1116,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                               : micStatus === "denied" || micStatus === "error"
                                 ? "Allow microphone (dialer header) and unmute to enable transcription."
                                 : "Turn on the microphone and unmute so your speech can be transcribed."}
+                            {soundStatus === "locked" && " Click Allow sound for call audio (above) to hear the call."}
                           </p>
                         )}
                       </div>
