@@ -28,6 +28,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     token: wsToken,
     path: "ws",
     onMessage: handleMessage,
+    connect: !!wsToken,
   });
 
   const value = useMemo<WebSocketContextValue>(() => ({ status }), [status]);

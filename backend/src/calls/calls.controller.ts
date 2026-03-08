@@ -287,8 +287,8 @@ export class CallsController {
     },
   ) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
-    if (body.transcripts?.length) {
-      await this.calls.saveTranscripts(id, body.transcripts);
+    if (body.transcripts && body.transcripts.length > 0) {
+      await this.calls.replaceTranscripts(id, body.transcripts);
     }
     return this.calls.update(id, {
       status: 'completed',

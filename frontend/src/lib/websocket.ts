@@ -16,6 +16,8 @@ export type UseWebSocketOptions = {
   path?: string;
   /** Optional token for backend auth (e.g. ?token=...) */
   token?: string | null;
+  /** If false, do not connect (e.g. wait for token). Default true. */
+  connect?: boolean;
   onMessage?: (data: unknown) => void;
   onOpen?: () => void;
   onClose?: (event: CloseEvent) => void;
@@ -33,6 +35,7 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
   const {
     path = "",
     token,
+    connect: shouldConnect = true,
     onMessage,
     onOpen,
     onClose,
@@ -47,6 +50,8 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
   const reconnectCountRef = useRef(0);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const connectRef = useRef<() => void>(() => {});
+  const shouldConnectRef = useRef(shouldConnect);
+  shouldConnectRef.current = shouldConnect;
   const onMessageRef = useRef(onMessage);
   const onOpenRef = useRef(onOpen);
   const onCloseRef = useRef(onClose);
@@ -124,9 +129,12 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
 
   useEffect(() => {
     connectRef.current = connect;
-    queueMicrotask(() => connect());
     return () => disconnect();
   }, [connect, disconnect]);
+
+  useEffect(() => {
+    if (shouldConnectRef.current) queueMicrotask(() => connectRef.current());
+  }, [shouldConnect]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;

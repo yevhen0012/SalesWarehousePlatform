@@ -13,11 +13,11 @@ declare global {
   }
 }
 
-const MEDIA_ACCESS_SHOWN_KEY = "dialer_media_access_shown";
 import {
   Mic,
   MicOff,
   Pause,
+  Phone,
   FileText,
   Lightbulb,
   ShieldCheck,
@@ -255,13 +255,6 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   const [rcConnected, setRcConnected] = useState<boolean | null>(null);
   const [rcConnecting, setRcConnecting] = useState(false);
 
-  /** Microphone and sound access (requested on user click). Warning shown only once per session. */
-  const [mediaAccess, setMediaAccess] = useState<"idle" | "requesting" | "granted" | "denied">("idle");
-  const [mediaAccessWarningShown, setMediaAccessWarningShown] = useState(() => {
-    if (typeof window === "undefined") return false;
-    return sessionStorage.getItem(MEDIA_ACCESS_SHOWN_KEY) === "true";
-  });
-
   const [wsToken, setWsToken] = useState<string | null>(null);
   useEffect(() => {
     api.getWsToken().then((r) => setWsToken(r.token)).catch(() => setWsToken(null));
@@ -442,30 +435,6 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     }
   };
 
-  const handleGrantMediaAccess = async () => {
-    if (typeof window !== "undefined") sessionStorage.setItem(MEDIA_ACCESS_SHOWN_KEY, "true");
-    setMediaAccessWarningShown(true);
-    setMediaAccess("requesting");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      stream.getTracks().forEach((t) => t.stop());
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtx();
-      if (ctx.state === "suspended") await ctx.resume();
-      const buf = ctx.createBuffer(1, ctx.sampleRate * 0.1, ctx.sampleRate);
-      buf.getChannelData(0).fill(0);
-      const source = ctx.createBufferSource();
-      source.buffer = buf;
-      source.connect(ctx.destination);
-      source.start(0);
-      await new Promise((r) => setTimeout(r, 150));
-      ctx.close();
-      setMediaAccess("granted");
-    } catch (err) {
-      setMediaAccess((err as Error)?.name === "NotAllowedError" ? "denied" : "denied");
-    }
-  };
-
   const rcErrorParam = searchParams.get("error");
   const rcErrorDetails = searchParams.get("details");
   const rcError = rcErrorParam?.startsWith("ringcentral")
@@ -514,12 +483,12 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   const startCallStream = useCallback(async () => {
     if (!navigator.mediaDevices?.getDisplayMedia) {
       console.log('[Call Stream] getDisplayMedia not supported');
-      alert('Screen sharing not supported in this browser. Try Chrome or Edge.');
+      toast.error('Screen sharing not supported. Try Chrome or Edge.', { duration: 5000 });
       return;
     }
-    
+
     setCallStreamRequesting(true);
-    
+
     try {
       // Request screen sharing with enhanced audio options
       const stream = await navigator.mediaDevices.getDisplayMedia({
@@ -563,18 +532,18 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
       
       setCallStreamRequesting(false);
       
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('[Call Stream] Failed to capture system audio:', err);
       setCallStreamRequesting(false);
-      
-      // User-friendly error messages
-      if (err.name === 'NotAllowedError') {
-        alert('Screen sharing permission denied. Please allow screen sharing to capture opponent audio.');
-      } else if (err.name === 'NotSupportedError') {
-        alert('Screen sharing not supported. Try using Chrome or Edge browser.');
-      } else {
-        alert(`Failed to capture screen: ${err.message}`);
-      }
+      const message =
+        err instanceof Error && err.name === 'NotAllowedError'
+          ? 'Screen sharing denied. Use "Include call audio" again and allow when prompted.'
+          : err instanceof Error && err.name === 'NotSupportedError'
+            ? 'Screen sharing not supported. Try Chrome or Edge.'
+            : err instanceof Error
+              ? err.message
+              : 'Failed to share tab for call audio.';
+      toast.error(message, { duration: 6000 });
     }
   }, []);
 
@@ -834,17 +803,17 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
       <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Phone</h1>
-          <p className="mt-1 text-sm text-gray-500">Use the RingCentral widget below to dial and call. Your phone will ring first, then the destination (RingOut).</p>
+          <p className="mt-1 text-sm text-gray-500">Use the dialer below to make and receive calls. Your phone rings first, then the destination (RingOut).</p>
         </div>
 
-        <div className="grid min-h-[calc(100vh-12rem)] gap-6 lg:grid-cols-[minmax(0,380px)_1fr] lg:items-stretch">
-          {/* Left column: single RC widget card with RingOut + iframe + call features */}
-          <div className="flex min-h-0 flex-col gap-4 lg:h-full">
-            <section className={`${cardBase} flex min-h-0 flex-1 flex-col lg:h-full`} aria-label="Phone (RingCentral)">
+        <div className="grid gap-6 lg:grid-cols-[380px_1fr] lg:items-start">
+          {/* Left column: dialer — 380px wide, height = header + 600px iframe, no extra space */}
+          <div className="flex w-full flex-col">
+            <section className={`${cardBase} flex w-full flex-col overflow-hidden lg:self-start`} aria-label="Dialer">
               {!showDialer && (
-                <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+                <div className="flex flex-col items-center justify-center gap-4 p-8 text-center">
                   <p className="text-sm font-medium text-gray-700">Connect RingCentral to make and receive calls</p>
-                  <p className="text-xs text-gray-500">Your access token is stored securely. The phone widget appears only after the backend confirms your token is saved.</p>
+                  <p className="text-xs text-gray-500">Your token is stored securely. The dialer appears after the backend confirms your connection.</p>
                   {rcError && (
                     <p className="rounded bg-red-50 px-3 py-2 text-xs text-red-800">{rcError}</p>
                   )}
@@ -866,27 +835,40 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                 </div>
               )}
               {showDialer && (
-                <div className="flex min-h-[400px] flex-1 flex-col overflow-hidden rounded-xl">
+                <>
+                  <div className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-100 px-4 py-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-violet-600">
+                        <Phone className="h-4 w-4" aria-hidden />
+                      </span>
+                      <div className="min-w-0">
+                        <h2 className="text-sm font-semibold text-gray-900">Dialer</h2>
+                        <p className="text-xs text-gray-500">RingCentral · Dialpad, calls, voicemail</p>
+                      </div>
+                    </div>
+                    {micStatus === "streaming" && (
+                      <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-medium text-emerald-700">
+                        <Mic className="h-3.5 w-3.5" aria-hidden />
+                        Mic on
+                      </span>
+                    )}
+                  </div>
+                  <div className="h-[600px] shrink-0 overflow-hidden">
                     <iframe
                       id="rc-widget"
-                      title="RingCentral"
+                      title="RingCentral dialer"
                       src={RC_WIDGET_SRC}
                       allow="autoplay; microphone; camera; display-capture"
-                      className="h-full min-h-0 w-full flex-1 border-0"
+                      className="h-full w-full border-0 bg-white"
                       onLoad={() => {
-                        console.log('[RC Widget] Iframe loaded successfully');
-                        // Ensure user interaction for media playback
                         const iframe = document.getElementById('rc-widget') as HTMLIFrameElement;
-                        if (iframe && iframe.contentWindow) {
-                          // Post message to widget to ensure proper initialization
-                          iframe.contentWindow.postMessage({ 
-                            type: 'initialize',
-                            userGesture: true 
-                          }, '*');
+                        if (iframe?.contentWindow) {
+                          iframe.contentWindow.postMessage({ type: 'initialize', userGesture: true }, '*');
                         }
                       }}
                     />
                   </div>
+                </>
               )}
             </section>
           </div>
@@ -947,7 +929,18 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                 {(isActive || isEnded || transcripts.length > 0) ? (
                   <div className="space-y-3">
                     {transcripts.length === 0 ? (
-                      <p className="text-sm text-gray-500 text-center">Transcript will appear here during the call. Speak to add text.</p>
+                      <div className="space-y-2 text-center">
+                        <p className="text-sm text-gray-700">Live transcript will appear here when you speak.</p>
+                        {isActive && (
+                          <p className="text-xs text-gray-500">
+                            {micStatus === "streaming"
+                              ? "Speak clearly — your mic is on."
+                              : micStatus === "denied" || micStatus === "error"
+                                ? "Allow microphone (dialer header) and unmute to enable transcription."
+                                : "Turn on the microphone and unmute so your speech can be transcribed."}
+                          </p>
+                        )}
+                      </div>
                     ) : (
                       transcripts.map((t, i) => (
                         <div key={`${i}-${t.timestamp}`} className={t.speaker === "rep" ? "text-right" : "text-left"}>
