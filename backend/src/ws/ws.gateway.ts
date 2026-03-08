@@ -33,6 +33,7 @@ type CallComplianceState = {
   satisfiedRules: string[];
   repTranscript: string;
   customerTranscript: string;
+  orgId: string | null;
 };
 
 const callComplianceState = new Map<string, CallComplianceState>();
@@ -40,6 +41,7 @@ const callComplianceState = new Map<string, CallComplianceState>();
 const callViolationsSaved = new Map<string, Set<string>>();
 
 @WebSocketGateway({
+  path: '/ws',
   cors: {
     origin: env.frontendUrl,
     credentials: true,
@@ -160,14 +162,24 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const callId = (data as { callId?: string })?.callId ?? (payload as { callId?: string })?.callId;
     if (!callId) return;
     client.callId = callId;
+    let orgId: string | null = client.orgId ?? null;
+    if (orgId == null && client.userId) {
+      const profile = await this.prisma.profile.findUnique({
+        where: { id: client.userId },
+        select: { organizationId: true },
+      });
+      orgId = profile?.organizationId ?? null;
+    }
     if (!callComplianceState.has(callId)) {
       callComplianceState.set(callId, {
         satisfiedRules: [],
         repTranscript: '',
         customerTranscript: '',
+        orgId,
       });
     }
     const state = callComplianceState.get(callId)!;
+    if (state.orgId == null) state.orgId = orgId;
     client.send(
       JSON.stringify({
         type: 'compliance',
@@ -182,16 +194,39 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
       this.transcriptionSessions.add(callId);
       await this.transcription.startTranscription(
         callId,
-        (chunk) => this.broadcastToCall(callId, { type: 'transcript', ...chunk }),
-        ({ satisfiedRules, score }) => {
+        (chunk) => {
+          const s = callComplianceState.get(callId);
+          if (s && chunk.speaker === 'rep') {
+            s.repTranscript = (s.repTranscript + ' ' + chunk.text).trim();
+          }
+          this.broadcastToCall(callId, { type: 'transcript', ...chunk });
+        },
+        async ({ satisfiedRules, score }) => {
           const s = callComplianceState.get(callId) ?? {
             satisfiedRules: [],
             repTranscript: '',
             customerTranscript: '',
+            orgId: null,
           };
           s.satisfiedRules = satisfiedRules;
           callComplianceState.set(callId, s);
-          this.broadcastToCall(callId, { type: 'compliance', satisfiedRules, score });
+          let violatedRules: Array<{ id?: string; name: string; severity: string; matchedIn: string }> = [];
+          try {
+            const evalResult = await this.complianceRules.evaluateTranscript(
+              s.orgId ?? null,
+              s.repTranscript,
+              s.customerTranscript,
+            );
+            violatedRules = evalResult.violated.map((v) => ({
+              id: v.id,
+              name: v.name,
+              severity: v.severity,
+              matchedIn: v.matchedIn,
+            }));
+          } catch (err) {
+            this.logger.warn(`Compliance evaluation (live STT) failed: ${err instanceof Error ? err.message : String(err)}`);
+          }
+          this.broadcastToCall(callId, { type: 'compliance', satisfiedRules, score, violatedRules });
         },
       );
     }
@@ -254,11 +289,17 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   @SubscribeMessage('audio')
-  handleAudio(client: WebSocketClient, payload: { callId: string; data: string }) {
-    const { callId, data } = payload ?? {};
-    if (!callId || !data) return;
+  handleAudio(client: WebSocketClient, payload: unknown) {
+    const raw = (payload ?? {}) as {
+      callId?: string;
+      data?: string | { callId?: string; data?: string };
+    };
+    const inner = typeof raw.data === 'object' && raw.data !== null ? raw.data : null;
+    const callId = inner?.callId ?? raw.callId;
+    const base64 = inner?.data ?? (typeof raw.data === 'string' ? raw.data : undefined);
+    if (!callId || !base64 || typeof base64 !== 'string') return;
     try {
-      const buf = Buffer.from(data, 'base64');
+      const buf = Buffer.from(base64, 'base64');
       this.transcription.sendAudio(callId, buf);
       this.assemblyai.sendAudio(callId, buf);
     } catch {}
@@ -288,6 +329,7 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
       satisfiedRules: [],
       repTranscript: '',
       customerTranscript: '',
+      orgId: null,
     };
     if (speaker === 'rep') {
       state.repTranscript = (state.repTranscript + ' ' + text.trim()).trim();

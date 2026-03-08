@@ -117,4 +117,19 @@ export class CallsService {
       })),
     });
   }
+
+  /** Replace all transcripts for a call (e.g. when client sends final list on end to avoid duplicates with server-side buffer). */
+  async replaceTranscripts(callId: string, transcripts: Array<{ speaker: string; text: string; timestamp: number }>) {
+    await this.prisma.transcript.deleteMany({ where: { callId } });
+    if (transcripts.length > 0) {
+      await this.prisma.transcript.createMany({
+        data: transcripts.map((t) => ({
+          callId,
+          speaker: t.speaker,
+          text: t.text,
+          timestamp: new Date(t.timestamp * 1000),
+        })),
+      });
+    }
+  }
 }
