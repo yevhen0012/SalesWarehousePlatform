@@ -16,8 +16,10 @@ export function useMicrophoneStream(options: {
   /** Optional stream from getDisplayMedia (tab with system audio) to include the other side of the call */
   callStream?: MediaStream | null;
   onStatusChange?: (status: MicStatus) => void;
+  /** Increment to retry requesting the microphone (e.g. after user clicks "Allow mic") */
+  retryTrigger?: number;
 }) {
-  const { enabled, callId, send, callStream = null, onStatusChange } = options;
+  const { enabled, callId, send, callStream = null, onStatusChange, retryTrigger = 0 } = options;
   const [status, setStatus] = useState<MicStatus>("idle");
   const streamRef = useRef<MediaStream | null>(null);
   const callStreamRef = useRef<MediaStream | null>(null);
@@ -178,7 +180,7 @@ export function useMicrophoneStream(options: {
       destRef.current = null;
       processorRef.current = null;
     };
-  }, [enabled, callId, send, callStream ?? null, updateStatus]);
+  }, [enabled, callId, send, callStream ?? null, updateStatus, retryTrigger]);
 
   return { status };
 }
