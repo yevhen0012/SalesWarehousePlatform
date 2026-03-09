@@ -535,6 +535,13 @@ export const api = {
     return request<CallWithTranscripts[]>(url, { auth: true });
   },
 
+  /** Today's goals: calls, connects, qualified, booked (for dashboard). */
+  async getTodayGoals(): Promise<{ calls: number; connects: number; qualified: number; booked: number }> {
+    return request<{ calls: number; connects: number; qualified: number; booked: number }>("/calls/stats/today", {
+      auth: true,
+    });
+  },
+
   /** Get single call with transcripts. */
   async getCall(callId: string): Promise<CallWithTranscripts> {
     return request<CallWithTranscripts>(`/calls/${callId}`, { auth: true });

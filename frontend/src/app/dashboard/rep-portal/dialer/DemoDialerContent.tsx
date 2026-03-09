@@ -782,7 +782,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   /** When user starts a call from the RC widget (green dial button), auto-create our call and go to call page so live transcript runs. */
   const rcCallStartedHandledRef = useRef(false);
   useEffect(() => {
-    if (callState !== "ready") return;
+    if (callState !== "ready" && callState !== "ended") return;
     const handleMessage = (e: MessageEvent) => {
       const data = e.data;
       if (!data || typeof data.type !== "string") return;
@@ -798,9 +798,9 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     };
   }, [callState, goToCall]);
 
-  /** Reset so next widget call can trigger auto goToCall again. */
+  /** Reset so next widget call (including calling the same person again) can trigger auto goToCall again. */
   useEffect(() => {
-    if (callState === "ready") rcCallStartedHandledRef.current = false;
+    if (callState === "ready" || callState === "ended") rcCallStartedHandledRef.current = false;
   }, [callState]);
 
   /** Show friendly toast when RingCentral widget reports call errors (e.g. firstLegConnectFailed). */
