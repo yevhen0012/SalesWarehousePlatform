@@ -99,7 +99,7 @@ const analyticsSubNav: SubNavItem[] = [
 ];
 
 const mainNav: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, subItems: [], minRole: "rep" },
+  // { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, subItems: [], minRole: "rep" },
   { href: "/dashboard/rep-portal", label: "Rep Portal", icon: Users, subItems: [], minRole: "rep" },
   { href: "/dashboard/command-center", label: "Client Command Center", icon: Settings, subItems: [], minRole: "admin" },
   { href: "/dashboard/metrics", label: "Business Metrics", icon: BarChart3, subItems: [], minRole: "admin" },

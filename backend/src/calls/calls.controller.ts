@@ -366,6 +366,20 @@ export class CallsController {
   }
 
   /**
+   * GET /calls/stats/today
+   * Today's goals for the current user: calls, connects, qualified, booked (completed today).
+   */
+  @Get('stats/today')
+  @UseGuards(JwtAuthGuard)
+  async getTodayStats(@CurrentUser() user: JWTPayload) {
+    if (!user?.sub) throw new UnauthorizedException('Authentication required');
+    return this.calls.getTodayStats(user.sub, {
+      orgId: user.orgId ?? null,
+      platformRole: user.platformRole ?? 'rep',
+    });
+  }
+
+  /**
    * GET /calls/:id/recording
    * Fetch and stream RingCentral call recording for this call (requires ringcentralCallId).
    */

@@ -133,4 +133,55 @@ export class CallsService {
       });
     }
   }
+
+  /**
+   * Today's goals stats for a rep: completed calls today, connects (duration > 0), qualified (outcome), booked (outcome).
+   * Uses start of today in UTC for date boundary; org admins get aggregated stats for their org.
+   */
+  async getTodayStats(
+    userId: string,
+    options: { orgId?: string | null; platformRole?: string } = {},
+  ): Promise<{ calls: number; connects: number; qualified: number; booked: number }> {
+    const todayStart = new Date();
+    todayStart.setUTCHours(0, 0, 0, 0);
+
+    const isOrgScope = options.platformRole === 'admin' && options.orgId;
+    const where = isOrgScope
+      ? {
+          organizationId: options.orgId,
+          status: 'completed',
+          endedAt: { gte: todayStart },
+        }
+      : {
+          userId,
+          status: 'completed',
+          endedAt: { gte: todayStart },
+        };
+
+    const calls = await this.prisma.call.findMany({
+      where,
+      select: {
+        id: true,
+        duration: true,
+        callOutcome: true,
+      },
+    });
+
+    const connects = calls.filter((c) => (c.duration ?? 0) > 0).length;
+    const qualified = calls.filter(
+      (c) => c.callOutcome && c.callOutcome.toLowerCase().includes('qualified'),
+    ).length;
+    const booked = calls.filter(
+      (c) =>
+        c.callOutcome &&
+        (c.callOutcome.toLowerCase().includes('booked') || c.callOutcome.toLowerCase().includes('conversion')),
+    ).length;
+
+    return {
+      calls: calls.length,
+      connects,
+      qualified,
+      booked,
+    };
+  }
 }
