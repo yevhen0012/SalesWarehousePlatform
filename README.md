@@ -13,10 +13,14 @@ Full-stack call center MVP: **NestJS** backend (API + WebSocket), **Next.js** fr
 - [Database & migrations](#database--migrations)
 - [Mic and sound permissions](#mic-and-sound-permissions)
 - [Live transcript & compliance & AI assistant](#live-transcript--compliance--ai-assistant)
+- [Live transcript → compliance → AI assistant (detail)](#live-transcript--compliance--ai-assistant-detail)
+- [Call audio & live AI (RingOut, WebRTC, capture)](#call-audio--live-ai-ringout-webrtc-capture)
 - [AssemblyAI in this project (STT, not RAG)](#assemblyai-in-this-project-stt-not-rag)
 - [Database: calls, transcripts, violations, alert history](#database-calls-transcripts-violations-alert-history)
 - [Checking compliance (course / rules)](#checking-compliance-course--rules)
 - [Project structure](#project-structure)
+- [Making changes](#making-changes)
+- [Deployment](#deployment)
 
 ---
 
@@ -283,6 +287,168 @@ MVP/
 
 ---
 
+## Live transcript → compliance → AI assistant (detail)
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  Frontend (dialer)                                                           │
+│  • Mic + optional tab audio → PCM → WebSocket "audio" (speaker: rep/customer)│
+│  • Or: browser Speech Recognition → WebSocket "simulate-transcript"         │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                        │
+                                        ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  Backend WebSocket (ws.gateway.ts)                                           │
+│  • join-call: starts transcription (rep + customer) + AssemblyAI RAG        │
+│  • audio → TranscriptionService + AssemblyAIStreamingService                 │
+│  • simulate-transcript → compliance eval + broadcast transcript            │
+└─────────────────────────────────────────────────────────────────────────────┘
+           │                              │                              │
+           ▼                              ▼                              ▼
+┌──────────────────────┐    ┌──────────────────────┐    ┌──────────────────────┐
+│  Live transcript     │    │  Compliance          │    │  AI assistant (RAG)    │
+│  • AssemblyAI v3     │    │  • Rep + customer     │    │  • Same audio →       │
+│  • Two sessions       │    │    text → rules       │    │    AssemblyAI stream  │
+│    (rep, customer)    │    │  • Satisfied/violated│    │  • Final turns →      │
+│  • Broadcast          │    │  • Score 0–100%       │    │    suggestion stub    │
+│    type: "transcript" │    │  • Broadcast         │    │  • Broadcast          │
+│                       │    │    type: "compliance" │    │    assistant-transcript│
+│                       │    │  • Alerts to DB       │    │    assistant-suggestion│
+└──────────────────────┘    └──────────────────────┘    └──────────────────────┘
+```
+
+**Live transcript:** AssemblyAI path (when `USE_ASSEMBLYAI_LIVE_TRANSCRIPTION`): frontend sends PCM with `speaker: "rep"` or `"customer"`; backend streams to AssemblyAI v3 (one session per speaker); gateway broadcasts `{ type: "transcript", speaker, text, timestamp, isFinal }`. Browser STT path: frontend sends `"simulate-transcript"`; gateway broadcasts same shape and runs compliance.
+
+**Compliance:** `ComplianceRulesService.evaluateTranscript(orgId, repTranscript, customerTranscript)`; violations broadcast in real time; persisted on Save Call (PATCH `/calls/:id`). In-call alerts → `compliance_alerts`.
+
+**AI assistant:** Same PCM → `AssemblyAIStreamingService`; on final turn, stub `ragSuggestionFromTranscript`; broadcast `assistant-transcript` / `assistant-suggestion`; persist to `callAssistantLog`.
+
+**WebSocket message types:** `transcript`, `compliance`, `assistant-transcript`, `assistant-suggestion` (server→client); `audio`, `simulate-transcript` (client→server).
+
+**Files:** Pipeline — `ws/ws.gateway.ts`, `rep-portal/dialer/DemoDialerContent.tsx`. STT — `transcription/transcription.service.ts`, `hooks/useMicrophoneStream.ts`. Compliance — `compliance/compliance.service.ts`, `compliance-rules.service.ts`. AI assistant — `assemblyai/assemblyai-streaming.service.ts`.
+
+---
+
+## Call audio & live AI (RingOut, WebRTC, capture)
+
+**Why RingOut alone is not enough:** With RingOut, your app never receives the audio → no live transcription or RAG. You must **capture** both sides and send to AssemblyAI.
+
+**How this app captures audio:**
+
+| Source | How we get it | Sent as |
+|--------|----------------|--------|
+| **Rep speech** | Browser microphone (`getUserMedia`) | `event: "audio"`, `speaker: "rep"` |
+| **Customer speech** | Optional: “Include call audio (share tab)” — share RingCentral tab with **tab audio** (`getDisplayMedia`). Must check ☑ Share tab audio. | `event: "audio"`, `speaker: "customer"` |
+
+**Safari:** Tab audio cannot be captured via `getDisplayMedia({ audio: true })`. Rep transcript works; customer transcript via tab share does not work in Safari. For rep + customer in Safari, use RingCentral Web Phone (WebRTC) or Call Media Streaming to get the remote track.
+
+**Backend pipeline:** Mic PCM → WebSocket `audio` (rep) → TranscriptionService → AssemblyAI v3. Tab PCM (customer) → WebSocket `audio` (customer) → second session → same compliance/RAG path.
+
+**Summary:**
+
+| Setup | Rep transcript | Customer transcript | RAG assistant |
+|-------|----------------|---------------------|----------------|
+| RingOut, mic only | ✅ | ❌ | ✅ (rep only) |
+| RingOut + “Include call audio” (tab share) | ✅ | ✅ (Chrome/Edge) | ✅ (both) |
+| RingCentral WebRTC / Media Streaming | ✅ | ✅ (clean) | ✅ (both) |
+
+---
+
+## Making changes
+
+### Development workflow
+
+1. **Backend (NestJS)**  
+   - Code: `backend/src/`.  
+   - After changing Prisma schema: `cd backend && npx prisma generate`.  
+   - New migrations: `npx prisma migrate dev --name your_migration_name`.  
+   - Run: `npm run start:dev` (hot reload).
+
+2. **Frontend (Next.js)**  
+   - Code: `frontend/src/`.  
+   - Run: `npm run dev`.  
+   - Env: copy `frontend/.env.example` to `frontend/.env` and set `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`, and RingCentral/other keys as needed.
+
+3. **Environment**  
+   - Backend: `backend/.env` (see [Environment](#environment)).  
+   - Never commit `.env`; use `.env.example` as a template and document any new variables in the README.
+
+4. **Testing**  
+   - Backend: `cd backend && npm run test` (if test script exists).  
+   - Frontend: `cd frontend && npm run build` to catch build errors; add E2E/unit as needed.
+
+5. **Today’s goals / stats**  
+   - Backend: `GET /calls/stats/today` returns `{ calls, connects, qualified, booked }` for the current user (or org for admins).  
+   - Frontend: dashboard uses `api.getTodayGoals()` and refetches on focus.
+
+### Before committing
+
+- Run `npx prisma generate` if schema changed.  
+- Run `npm run build` in both backend and frontend.  
+- Ensure no secrets in code; use env vars only.
+
+---
+
+## Deployment
+
+### Backend (NestJS)
+
+1. **Build**  
+   ```bash
+   cd backend && npm ci && npm run build
+   ```
+
+2. **Database**  
+   - Set `DATABASE_URL` to your production PostgreSQL (e.g. Supabase direct connection).  
+   - Run migrations: `npm run db:migrate:deploy` (or `npx prisma migrate deploy`).  
+   - Ensure Supabase (or your DB) allows connections from the deployment host.
+
+3. **Environment**  
+   - Configure all required env vars in the host (see [Environment](#environment)): `DATABASE_URL`, `SUPABASE_*`, `SESSION_SECRET`, `FRONTEND_URL`, `RINGCENTRAL_*`, `ASSEMBLYAI_API_KEY` (optional), `API_BASE_URL` for webhooks.
+
+4. **Run**  
+   ```bash
+   node dist/main.js
+   ```  
+   Or use a process manager (e.g. PM2, systemd) and reverse proxy (e.g. Nginx) for HTTPS.  
+   - **RingCentral webhooks:** Set your RingCentral app’s webhook URLs to `https://your-api-domain/calls/webhook/ringcentral` and `.../calls/webhook/ringcentral/ringout` so call events and RingOut status are received.
+
+5. **Health**  
+   - Expose a health/readiness endpoint if needed; `GET /db-check` and `GET /integrations/status` can be used for basic checks.
+
+### Frontend (Next.js)
+
+1. **Build**  
+   ```bash
+   cd frontend && npm ci && npm run build
+   ```
+
+2. **Environment**  
+   - Set build-time env vars (e.g. in CI or host):  
+     `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL` (your production API and WebSocket URLs),  
+     `NEXT_PUBLIC_RINGCENTRAL_CLIENT_ID`, `NEXT_PUBLIC_RINGCENTRAL_SERVER` (if using dialer).  
+   - These are embedded at build time; redeploy after changing them.
+
+3. **Run**  
+   ```bash
+   npm run start
+   ```  
+   Or deploy the `.next` output to Vercel, Node host, or static export per Next.js docs.  
+   - Ensure CORS on the backend allows your frontend origin (`FRONTEND_URL`).
+
+4. **Auth**  
+   - In Supabase Dashboard, add your production site URL and redirect URLs (e.g. `https://your-app.com`, `https://your-app.com/auth/callback`, `https://your-app.com/auth/reset-password`).  
+   - RingCentral: set the production redirect URI in the RingCentral app to match your backend’s `RINGCENTRAL_CALLBACK_URL`.
+
+### Checklist
+
+- [ ] Backend: `DATABASE_URL`, migrations, all env vars, webhook URLs.  
+- [ ] Frontend: `NEXT_PUBLIC_*` set for production, build succeeds.  
+- [ ] Supabase Auth redirect URLs and RingCentral redirect URI updated for production.  
+- [ ] HTTPS and correct CORS/security headers in production.
+
+---
+
 ## Quick checklist after install
 
 1. Supabase project created; `DATABASE_URL` and Supabase keys in `backend/.env`.
@@ -290,4 +456,4 @@ MVP/
 3. Supabase Auth redirect URLs include your frontend URL and `/auth/callback`, `/auth/reset-password`.
 4. RingCentral app created; redirect URI matches `RINGCENTRAL_CALLBACK_URL`; backend and (if used) frontend RingCentral env set.
 5. Frontend `.env`: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`.
-6. Start backend and frontend; open Rep Portal → Dialer; connect RingCentral; start a call and confirm mic/sound prompts and (if configured) live transcript and compliance.
+6. Start backend and frontend; open Dashboard → Dialer; connect RingCentral; start a call and confirm mic/sound prompts and (if configured) live transcript and compliance.
