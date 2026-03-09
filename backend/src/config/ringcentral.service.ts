@@ -134,6 +134,62 @@ export class RingCentralService {
   }
 
   /**
+   * Get SIP provision (sipInfo) for RingCentral Web Phone SDK (custom widget).
+   * Returns sipInfo[0] and device.id, or { error } on failure.
+   */
+  async getSipProvision(
+    userId: string,
+  ): Promise<{ sipInfo: Record<string, unknown>; deviceId?: string } | { error: string }> {
+    const token = await this.getValidAccessToken(userId);
+    if (!token) {
+      return {
+        error:
+          'RingCentral not connected or token expired. Connect RingCentral in the dialer first.',
+      };
+    }
+    const base = env.ringcentralServer.replace(/\/$/, '');
+    const url = `${base}/restapi/v1.0/client-info/sip-provision`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ sipInfo: [{ transport: 'WSS' }] }),
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      console.log('[RC SipProvision] Failed', res.status, text?.slice(0, 200));
+      if (res.status === 403) {
+        return {
+          error:
+            'RingCentral app needs VoIP Calling and WebSocket Subscriptions. In Developer Console → your app → Auth, add these, then disconnect and reconnect RingCentral.',
+        };
+      }
+      try {
+        const body = JSON.parse(text) as { message?: string; error_description?: string };
+        const msg = body.message ?? body.error_description ?? text?.slice(0, 100);
+        return { error: msg ? `RingCentral: ${msg}` : `RingCentral API error (${res.status}).` };
+      } catch {
+        return { error: `RingCentral API error (${res.status}).` };
+      }
+    }
+    const data = (await res.json()) as {
+      sipInfo?: Array<Record<string, unknown>>;
+      device?: { id?: string };
+    };
+    const sipInfo = data.sipInfo?.[0];
+    const deviceId = data.device?.id;
+    if (!sipInfo) {
+      return {
+        error:
+          'RingCentral did not return SIP credentials. Ensure app has VoIP Calling and WebSocket Subscriptions, then reconnect.',
+      };
+    }
+    return { sipInfo, deviceId };
+  }
+
+  /**
    * Get phone numbers assigned to the user's extension (for RingOut "from").
    * Returns E.164 strings; first direct number is typically the main line.
    */

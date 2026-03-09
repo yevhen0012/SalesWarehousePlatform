@@ -84,6 +84,26 @@ export class IntegrationsController {
   }
 
   /**
+   * GET /integrations/ringcentral/sip-provision
+   * Returns { sipInfo, deviceId } for Web Phone SDK (custom widget). Requires RC connected.
+   */
+  @Get('sip-provision')
+  @UseGuards(JwtAuthGuard)
+  async sipProvision(@CurrentUser() user: JWTPayload) {
+    if (!user?.sub) throw new UnauthorizedException('Authentication required');
+    if (!this.ringCentral.isConfigured()) {
+      throw new ServiceUnavailableException('RingCentral is not configured.');
+    }
+    const result = await this.ringCentral.getSipProvision(user.sub);
+    if (!result || 'error' in result) {
+      throw new ServiceUnavailableException(
+        (result as { error?: string })?.error ?? 'RingCentral SIP provision failed.',
+      );
+    }
+    return result;
+  }
+
+  /**
    * GET /integrations/ringcentral/status
    * Returns { connected, expiresAt }. Matches architecture doc.
    */

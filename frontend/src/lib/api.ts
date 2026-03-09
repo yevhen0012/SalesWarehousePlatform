@@ -369,6 +369,14 @@ export const api = {
     }
   },
 
+  /** Get SIP provision for Web Phone SDK (custom widget). Requires RingCentral connected. */
+  async getRingCentralSipProvision(): Promise<{ sipInfo: Record<string, unknown>; deviceId?: string }> {
+    return request<{ sipInfo: Record<string, unknown>; deviceId?: string }>(
+      "/integrations/ringcentral/sip-provision",
+      { auth: true }
+    );
+  },
+
   /** Disconnect RingCentral (remove stored tokens). Requires auth. */
   async disconnectRingCentral(): Promise<{ ok: boolean }> {
     return request<{ ok: boolean }>("/auth/ringcentral", {
