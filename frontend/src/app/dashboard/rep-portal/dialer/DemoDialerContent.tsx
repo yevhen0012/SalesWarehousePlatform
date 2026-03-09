@@ -5,6 +5,12 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { useWebSocket } from "@/lib/websocket";
 import { useMicrophoneStream } from "@/hooks/useMicrophoneStream";
 import { api } from "@/lib/api";
+import {
+  requestMicPermission,
+  getMicErrorMessage,
+  requestSoundPermission,
+  checkSoundPermission as checkSoundPermissionLib,
+} from "@/lib/mediaPermissions";
 
 // Extend Window interface to include webkitAudioContext for Safari compatibility
 declare global {
@@ -66,8 +72,9 @@ const RC_EMBEDDABLE_BASE = "https://apps.ringcentral.com/integration/ringcentral
 const RC_CLIENT_ID = process.env.NEXT_PUBLIC_RINGCENTRAL_CLIENT_ID;
 const RC_APP_SERVER = process.env.NEXT_PUBLIC_RINGCENTRAL_SERVER ?? "https://platform.ringcentral.com";
 
+// WebRTC (browser) works in Safari; RingOut does not give us capturable audio in Safari. Tab-share customer audio still fails in Safari (getDisplayMedia audio unsupported); full Safari support needs Web Phone SDK with direct track capture.
 const RC_WIDGET_PARAMS = new URLSearchParams({
-  defaultCallWith: "ringout", // Use RingOut in widget: enter number and call — user's phone rings first, then destination
+  defaultCallWith: "browser", // WebRTC: mic + speaker in browser. Use "ringout" for phone-rings-first flow.
   enableFromNumberSetting: "1",
 });
 
@@ -79,6 +86,9 @@ if (RC_APP_SERVER) {
 }
 
 const RC_WIDGET_SRC = `${RC_EMBEDDABLE_BASE}?${RC_WIDGET_PARAMS.toString()}`;
+
+/** When true, rep (mic) + customer (tab share) are sent to AssemblyAI for separate live transcript. */
+const USE_ASSEMBLYAI_LIVE_TRANSCRIPTION = true;
 
 const DIALER_SCENARIOS = [
   { id: "inbound", label: "Inbound Inquiry" },
@@ -270,6 +280,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   const lastSimulateRef = useRef<{ text: string; ts: number } | null>(null);
   const alertedViolationsRef = useRef<Set<string>>(new Set());
   const recognitionRef = useRef<{ start: () => void; stop: () => void } | null>(null);
+  const wsLogOnceRef = useRef(false);
   const [isListening, setIsListening] = useState(false);
   const [manualSimulateText, setManualSimulateText] = useState("");
   /** AssemblyAI STT stream for AI assistant: accumulated final + current partial */
@@ -280,6 +291,10 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   const assistantTranscript = [assistantTranscriptAccumulated, assistantTranscriptPartial].filter(Boolean).join(" ");
 
   const handleWsMessage = useCallback((data: unknown) => {
+    if (!wsLogOnceRef.current) {
+      wsLogOnceRef.current = true;
+      console.log("%c[Rep Portal] WS connected — [Live transcript] / [Compliance] / [RAG Assistant] logs will appear here when you're in a call.", "color: #059669; font-weight: bold;");
+    }
     const msg = (data as {
       type?: string;
       speaker?: string;
@@ -293,12 +308,14 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
       endOfTurn?: boolean;
     }) ?? {};
     const text = typeof msg.text === "string" ? msg.text.trim() : "";
-    if (msg.type === "transcript" && text) {
+    // AssemblyAI mode: backend sends transcript events. When using browser STT only, skip backend transcript.
+    if (USE_ASSEMBLYAI_LIVE_TRANSCRIPTION && msg.type === "transcript" && text) {
       const last = lastSimulateRef.current;
       if (last && last.text === text && Date.now() - last.ts < 2500) {
         lastSimulateRef.current = null;
         return;
       }
+      console.log("[Live transcript] step — received transcript", { speaker: msg.speaker, text: text.slice(0, 80) });
       setTranscripts((prev) => [
         ...prev,
         {
@@ -309,6 +326,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
       ]);
     }
     if (msg.type === "compliance") {
+      console.log("[Compliance] step — received", { score: msg.score, satisfiedCount: msg.satisfiedRules?.length, violatedCount: msg.violatedRules?.length });
       if (Array.isArray(msg.satisfiedRules)) setSatisfiedRules(msg.satisfiedRules);
       if (typeof msg.score === "number") setComplianceScore(Math.round(msg.score));
       if (Array.isArray(msg.violatedRules)) {
@@ -324,6 +342,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
       }
     }
     if (msg.type === "assistant-transcript" && typeof msg.transcript === "string") {
+      console.log("[RAG Assistant] step — received assistant-transcript", { isFinal: msg.isFinal, text: msg.transcript.slice(0, 80) });
       if (msg.isFinal) {
         setAssistantTranscriptAccumulated((prev) => (prev ? `${prev} ${msg.transcript}`.trim() : msg.transcript) ?? "");
         setAssistantTranscriptPartial("");
@@ -332,13 +351,16 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
       }
     }
     if (msg.type === "assistant-suggestion" && typeof (msg as { text?: string }).text === "string") {
-      setAssistantSuggestion((msg as { text: string }).text);
+      const suggestionText = (msg as { text: string }).text;
+      console.log("[RAG Assistant] step — received assistant-suggestion", { text: suggestionText.slice(0, 80) });
+      setAssistantSuggestion(suggestionText);
     }
   }, []);
 
   const { status: wsStatus, send } = useWebSocket({
     token: wsToken,
     path: "ws",
+    connect: !!wsToken,
     onMessage: handleWsMessage,
   });
 
@@ -394,68 +416,35 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
 
   /** Check if sound is allowed. Only "unlocked" when the user has clicked Allow sound and our context is still running. */
   const checkSoundPermission = useCallback(() => {
-    setSoundStatus("checking");
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) {
+    if (checkSoundPermissionLib() === "unsupported") {
       setSoundStatus("locked");
       return;
     }
-    // Only show "Sound on" if we previously unlocked via Allow sound and that context is still running
     if (soundContextRef.current?.state === "running") {
       setSoundStatus("unlocked");
       return;
     }
-    // Don't trust a brand-new context: in some browsers it can report "running" even when playback is blocked
     setSoundStatus("locked");
   }, []);
 
   /** Unlock sound on user gesture. Keep one AudioContext alive so the document stays allowed to play. */
   const allowSound = useCallback(async () => {
     setSoundStatus("checking");
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) {
-      setSoundStatus("locked");
-      toast.error("Audio not supported in this browser.", { duration: 6000 });
-      return;
-    }
-    try {
-      if (soundContextRef.current) {
-        try {
-          soundContextRef.current.close();
-        } catch {
-          // ignore
-        }
-        soundContextRef.current = null;
-      }
-      const ctx = new Ctx();
-      soundContextRef.current = ctx;
-      if (ctx.state === "suspended") await ctx.resume();
-      // Play a silent buffer so the document is fully unlocked for playback (required in strict browsers)
+    if (soundContextRef.current) {
       try {
-        const buf = ctx.createBuffer(1, 1, 22050);
-        const src = ctx.createBufferSource();
-        src.buffer = buf;
-        src.connect(ctx.destination);
-        src.start(0);
+        soundContextRef.current.close();
       } catch {
         // ignore
       }
-      const unlocked = ctx.state === "running";
-      setSoundStatus(unlocked ? "unlocked" : "locked");
-      if (unlocked) {
-        toast.success("Sound allowed. You can hear the call.", { duration: 4000 });
-      } else {
-        toast.error(
-          "Sound is blocked. Click the lock or info icon in the address bar → Site settings → set Sound or Autoplay to Allow, then refresh or click this button again.",
-          { duration: 8000 }
-        );
-      }
-    } catch {
-      setSoundStatus("locked");
-      toast.error(
-        "Could not enable sound. Check site settings (lock icon in address bar) and try again.",
-        { duration: 6000 }
-      );
+      soundContextRef.current = null;
+    }
+    const { context, state, message } = await requestSoundPermission();
+    if (context) soundContextRef.current = context;
+    setSoundStatus(state === "unlocked" ? "unlocked" : "locked");
+    if (state === "unlocked") {
+      toast.success(message, { duration: 4000 });
+    } else {
+      toast.error(message, { duration: 8000 });
     }
   }, []);
 
@@ -477,52 +466,39 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     };
   }, []);
 
-  // Enhanced WebRTC and SIP initialization with user interaction requirements
+  /** Request microphone (and optionally resume AudioContext) on user gesture before RingCentral connect. */
   const initializeWebRTC = async () => {
-    try {
-      console.log('[WebRTC] Initializing with user gesture');
-      
-      // Request microphone access with user gesture
-      const stream = await navigator.mediaDevices.getUserMedia({ 
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          sampleRate: 16000
-        }
-      });
-      
-      console.log('[WebRTC] Media stream acquired:', {
-        hasAudio: stream.getAudioTracks().length > 0,
-        tracks: stream.getAudioTracks().map(t => t.label)
-      });
-      
-      // Resume audio context if suspended
-      const audioContext = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioContext.state === 'suspended') {
-        await audioContext.resume();
-        console.log('[WebRTC] Audio context resumed');
+    const micResult = await requestMicPermission({
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      sampleRate: 16000,
+    });
+    if (!micResult.ok) {
+      throw new Error(getMicErrorMessage(micResult));
+    }
+    micResult.stream.getTracks().forEach((t) => t.stop());
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) {
+      const audioContext = new Ctx();
+      if (audioContext.state === "suspended") await audioContext.resume();
+      try {
+        audioContext.close();
+      } catch {
+        // ignore
       }
-      
-      return { stream, audioContext };
-    } catch (error) {
-      console.error('[WebRTC] Failed to initialize:', error);
-      throw error;
     }
   };
 
   const handleConnectRingCentral = async () => {
     setRcConnecting(true);
     try {
-      // Initialize WebRTC with user gesture before RingCentral
       await initializeWebRTC();
-      
-      console.log('[RC Connect] User clicked connect - providing user gesture');
-      
       const { url } = await api.getRingCentralInitUrl();
       window.location.href = url;
     } catch (err) {
-      console.error('[RC Connect] Failed to get init URL:', err);
+      const msg = err instanceof Error ? err.message : "Failed to connect.";
+      toast.error(msg, { duration: 8000 });
       setRcConnecting(false);
     }
   };
@@ -584,9 +560,11 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   const [callStreamRequesting, setCallStreamRequesting] = useState(false);
 
   const { status: micStatus } = useMicrophoneStream({
-    enabled: callState === "in_progress" && !!currentCallId && !!send && !muted,
+    enabled: callState === "in_progress" && !!currentCallId && !!send,
     callId: currentCallId ?? null,
     send,
+    uploadAudio: USE_ASSEMBLYAI_LIVE_TRANSCRIPTION,
+    muted,
     callStream,
     retryTrigger: micRetryTrigger,
   });
@@ -601,15 +579,12 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     setCallStreamRequesting(true);
 
     try {
-      // Request screen sharing with enhanced audio options
+      // Capture current tab with all audio from that tab. preferCurrentTab focuses the picker on this tab.
       const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
+        video: { displaySurface: 'browser' } as MediaTrackConstraints,
+        audio: true,
+        preferCurrentTab: true,
+      } as DisplayMediaStreamOptions & { preferCurrentTab?: boolean });
       
       // Debug audio tracks
       const audioTracks = stream.getAudioTracks();
@@ -624,21 +599,12 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
       });
       
       if (audioTracks.length === 0) {
-        console.warn('[Call Stream] No audio tracks captured - browser may not support system audio capture');
-        // Try again with different audio constraints
-        try {
-          const fallbackStream = await navigator.mediaDevices.getDisplayMedia({
-            video: true,
-            audio: true, // Simple audio request
-          });
-          setCallStream(fallbackStream);
-          console.log('[Call Stream] Using fallback audio capture');
-        } catch (fallbackErr) {
-          console.error('[Call Stream] Fallback also failed:', fallbackErr);
-          setCallStream(stream); // Use video-only stream
-        }
+        toast.error('No tab audio captured. When sharing, check "Share tab audio" in the dialog, then try again.', { duration: 6000 });
+        console.warn('[Call Stream] No audio tracks - user may have unchecked "Share tab audio"');
+        setCallStream(stream);
       } else {
         setCallStream(stream);
+        toast.success('All audio from this tab is now included. Both sides will be transcribed.', { duration: 4000 });
       }
       
       setCallStreamRequesting(false);
@@ -669,9 +635,14 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     }
   }, [callState, stopCallStream]);
 
-  /** Auto-start browser speech recognition when in a call with mic streaming so user gets live transcript without clicking the button (works even when backend has no server-side STT). */
+  /** Auto-start browser speech recognition when in a call. With AssemblyAI off we use browser STT only for live transcript. */
   const inCall = callState === "in_progress";
-  const shouldListen = inCall && micStatus === "streaming" && !!currentCallId && !!send && wsStatus === "open";
+  const shouldListen =
+    inCall &&
+    !!currentCallId &&
+    !!send &&
+    wsStatus === "open" &&
+    (USE_ASSEMBLYAI_LIVE_TRANSCRIPTION ? micStatus === "streaming" : true);
   useEffect(() => {
     if (!shouldListen) {
       stopListening();
@@ -743,7 +714,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
       .catch(() => {});
   }, [callState, currentCallId]);
 
-  const goToCall = async () => {
+  const goToCall = useCallback(async () => {
     setCallStarting(true);
     try {
       const { id } = await api.startCall();
@@ -753,7 +724,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     } finally {
       setCallStarting(false);
     }
-  };
+  }, [router]);
 
   const endCall = async () => {
     if (timerRef.current) clearInterval(timerRef.current);
@@ -807,6 +778,49 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
       window.removeEventListener("message", handleMessage);
     };
   }, [callState, currentCallId, endCall]);
+
+  /** When user starts a call from the RC widget (green dial button), auto-create our call and go to call page so live transcript runs. */
+  const rcCallStartedHandledRef = useRef(false);
+  useEffect(() => {
+    if (callState !== "ready") return;
+    const handleMessage = (e: MessageEvent) => {
+      const data = e.data;
+      if (!data || typeof data.type !== "string") return;
+      if (data.type !== "rc-active-call-notify") return;
+      const hasActiveCall = data.call != null && !(Array.isArray(data.call) && data.call.length === 0);
+      if (!hasActiveCall || rcCallStartedHandledRef.current) return;
+      rcCallStartedHandledRef.current = true;
+      goToCall();
+    };
+    window.addEventListener("message", handleMessage);
+    return () => {
+      window.removeEventListener("message", handleMessage);
+    };
+  }, [callState, goToCall]);
+
+  /** Reset so next widget call can trigger auto goToCall again. */
+  useEffect(() => {
+    if (callState === "ready") rcCallStartedHandledRef.current = false;
+  }, [callState]);
+
+  /** Show friendly toast when RingCentral widget reports call errors (e.g. firstLegConnectFailed). */
+  useEffect(() => {
+    const handleMessage = (e: MessageEvent) => {
+      const data = e.data;
+      if (!data || typeof data !== "object") return;
+      const msg = (data.message ?? data.error ?? (data.type && String(data.type).includes("error") ? data.type : "")).toString();
+      if (!msg) return;
+      const lower = msg.toLowerCase();
+      if (lower.includes("firstlegconnectfailed") || lower.includes("first leg") || lower.includes("ringouterrors")) {
+        toast.error(
+          "Your phone didn't connect. Answer when your RingCentral number rings, or check that your number is correct in RingCentral.",
+          { duration: 10000 }
+        );
+      }
+    };
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, []);
 
   const resetToDialer = () => {
     endCallTriggeredForCallRef.current = null;
@@ -942,7 +956,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
       <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Phone</h1>
-          <p className="mt-1 text-sm text-gray-500">Use the dialer below to make and receive calls. Your phone rings first, then the destination (RingOut).</p>
+          <p className="mt-1 text-sm text-gray-500">Use the dialer below to make and receive calls via the browser (WebRTC). Works in Chrome, Safari, and Firefox.</p>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[380px_1fr] lg:items-start">
@@ -985,8 +999,26 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                         <p className="text-xs text-gray-500">RingCentral · Dialpad, calls, voicemail</p>
                       </div>
                     </div>
+                    {/* {!isActive && (
+                      <Button
+                        type="button"
+                        onClick={goToCall}
+                        disabled={callStarting}
+                        className="shrink-0 bg-emerald-600 text-white hover:bg-emerald-700"
+                      >
+                        {callStarting ? "Starting…" : "Start call (live transcript)"}
+                      </Button>
+                    )} */}
                   </div>
                   <div className="h-[600px] shrink-0 overflow-hidden">
+                    {/* {isActive && soundStatus === "locked" && (
+                      <div className="mb-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                        <p className="font-medium">Can&apos;t hear the customer?</p>
+                        <p className="mt-1 text-amber-800">
+                          Click <strong>&quot;Allow sound for call audio&quot;</strong> in the Live Transcript section (to the right). If you still don&apos;t hear them, <strong>click once inside the RingCentral call area</strong> below so the browser allows call audio.
+                        </p>
+                      </div>
+                    )} */}
                     <iframe
                       id="rc-widget"
                       title="RingCentral dialer"
@@ -1001,6 +1033,9 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                       }}
                     />
                   </div>
+                  {/* <p className="border-t border-gray-100 px-4 py-2 text-center text-[11px] text-gray-500">
+                    Calls use the browser (WebRTC). Safari cannot capture tab audio for customer transcript—use Chrome or Edge for rep + customer transcript.
+                  </p> */}
                 </>
               )}
             </section>
@@ -1015,32 +1050,52 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                   </span>
                   <h2 className="text-base font-semibold text-gray-900">
                     {isEnded ? "Transcript saved for review" : "Live Transcript"}
+                    {!USE_ASSEMBLYAI_LIVE_TRANSCRIPTION && isActive && (
+                      <span className="ml-2 text-xs font-normal text-gray-500">(browser speech-to-text)</span>
+                    )}
                   </h2>
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2">
+                  {isActive && USE_ASSEMBLYAI_LIVE_TRANSCRIPTION && (
+                    <div className="flex items-center gap-1 rounded-lg border border-gray-200 bg-gray-50 p-1 text-xs" role="group" aria-label="Transcription mode">
+                      <span className="px-2 py-1 text-gray-500">Mode:</span>
+                      <button
+                        type="button"
+                        onClick={callStream ? stopCallStream : undefined}
+                        disabled={!!callStream}
+                        className={`rounded-md px-2 py-1 font-medium transition-colors ${!callStream ? "bg-white shadow-sm text-gray-900 ring-1 ring-gray-200" : "text-gray-500 hover:text-gray-700"}`}
+                        title="Rep only (mic). Live transcript + RAG for your speech."
+                      >
+                        1 Rep only
+                      </button>
+                      <button
+                        type="button"
+                        onClick={!callStream ? startCallStream : undefined}
+                        disabled={callStreamRequesting || !!callStream}
+                        className={`rounded-md px-2 py-1 font-medium transition-colors ${callStream ? "bg-white shadow-sm text-gray-900 ring-1 ring-gray-200" : "text-gray-500 hover:text-gray-700"}`}
+                        title="Rep + Customer (share tab with audio). Transcribe both sides."
+                      >
+                        2 Rep+Customer
+                      </button>
+                      <span
+                        className="rounded-md px-2 py-1 text-gray-400"
+                        title="Direct rep+customer streams require RingCentral Web Phone SDK or Media Streaming. This app uses the Embeddable widget (browser or RingOut), so this option is not available here."
+                      >
+                        3 WebRTC (not in app)
+                      </span>
+                    </div>
+                  )}
                   {isActive && micStatus === "denied" && (
                     <button
                       type="button"
                       onClick={async () => {
-                        try {
-                          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                          stream.getTracks().forEach((t) => t.stop());
+                        const r = await requestMicPermission();
+                        if (r.ok) {
+                          r.stream.getTracks().forEach((t) => t.stop());
                           setMicRetryTrigger((c) => c + 1);
                           toast.success("Microphone allowed. Live transcription can start.");
-                        } catch (err) {
-                          const name = (err as Error)?.name ?? "";
-                          const isBlocked = name === "NotAllowedError" || name === "PermissionDeniedError";
-                          if (isBlocked) {
-                            toast.error(
-                              "Microphone is blocked. Click the lock or info icon in the address bar → Site settings → set Microphone to Allow, then refresh or click this button again.",
-                              { duration: 8000 }
-                            );
-                          } else {
-                            toast.error(
-                              "Could not access microphone. Check that a mic is connected and not in use by another app.",
-                              { duration: 6000 }
-                            );
-                          }
+                        } else {
+                          toast.error(getMicErrorMessage(r), { duration: 8000 });
                         }
                       }}
                       className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 hover:bg-amber-200"
@@ -1048,24 +1103,25 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                       <MicOff className="h-3.5 w-3.5" /> Allow mic for live transcription
                     </button>
                   )}
-                  {isActive && (
+                  {(isActive || (rcConnected && soundStatus !== "unlocked")) && (
                     <>
                       {soundStatus === "unlocked" && (
                         <span className="flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">
                           <Volume2 className="h-3.5 w-3.5" /> Sound on
                         </span>
                       )}
-                      {(soundStatus === "locked" || soundStatus === "checking") && (
+                      {/* {(soundStatus === "locked" || soundStatus === "checking") && (
                         <button
                           type="button"
                           onClick={allowSound}
                           disabled={soundStatus === "checking"}
                           className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 hover:bg-amber-200 disabled:opacity-50"
+                          title="Required to hear the customer (call audio)"
                         >
                           <VolumeX className="h-3.5 w-3.5" />
                           {soundStatus === "checking" ? "Checking…" : "Allow sound for call audio"}
                         </button>
-                      )}
+                      )} */}
                     </>
                   )}
                   {isActive && micStatus === "streaming" && (
@@ -1079,9 +1135,15 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                       onClick={startCallStream}
                       disabled={callStreamRequesting}
                       className="ml-auto rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-700 hover:bg-violet-200 disabled:opacity-50"
+                      title="Share this tab and check Share tab audio to include all tab audio"
                     >
-                      {callStreamRequesting ? "Sharing…" : "Include call audio (share tab)"}
+                      {callStreamRequesting ? "Sharing…" : "Include all tab audio"}
                     </button>
+                  )}
+                  {isActive && callStreamRequesting && (
+                    <p className="w-full text-center text-xs text-amber-700">
+                      In the dialog: choose the <strong>current tab</strong>, then check <strong>☑ Share tab audio</strong> to include all audio.
+                    </p>
                   )}
                   {isActive && callStream && (
                     <button
@@ -1103,22 +1165,113 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                   )}
                 </div>
               </div>
+              {isActive && (
+                <div className="flex flex-wrap items-center gap-3 border-b border-gray-100 bg-gray-50/80 px-5 py-2 text-xs" role="status" aria-label="Audio pipeline status">
+                  <span className={micStatus === "streaming" ? "text-emerald-700 font-medium" : "text-gray-500"}>
+                    Rep mic: {micStatus === "streaming" ? "ACTIVE" : micStatus === "denied" || micStatus === "error" ? "OFF" : micStatus === "requesting" ? "…" : "—"}
+                  </span>
+                  {USE_ASSEMBLYAI_LIVE_TRANSCRIPTION && (
+                    <span className={callStream?.getAudioTracks().length ? "text-emerald-700 font-medium" : "text-gray-500"}>
+                      Customer audio: {callStream?.getAudioTracks().length ? "ACTIVE" : "OFF"}
+                    </span>
+                  )}
+                  <span className={transcripts.length > 0 ? "text-emerald-700 font-medium" : "text-gray-500"}>
+                    Transcript: {transcripts.length > 0 ? (USE_ASSEMBLYAI_LIVE_TRANSCRIPTION ? "RECEIVING" : "Browser STT") : "—"}
+                  </span>
+                </div>
+              )}
+              {/* Include all tab audio — Rep + Customer transcribed separately */}
+              {showDialer && USE_ASSEMBLYAI_LIVE_TRANSCRIPTION && (
+                <div
+                  className={callStream ? "border-b border-emerald-100 bg-emerald-50/60 px-5 py-4" : "border-b border-violet-100 bg-violet-50/50 px-5 py-4"}
+                  aria-label="Include call audio for customer transcript"
+                >
+                  {callStream ? (
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                          <Volume2 className="h-4 w-4" />
+                        </span>
+                        <div>
+                          <p className="text-sm font-semibold text-emerald-900">Customer audio included</p>
+                          <p className="text-xs text-emerald-700">Rep and Customer are transcribed separately.</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={stopCallStream}
+                        className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm ring-1 ring-gray-200 hover:bg-gray-50"
+                      >
+                        Stop sharing tab
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center space-y-3 text-center">
+                      <div className="flex flex-col items-center gap-2">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-700">
+                          <Volume2 className="h-4 w-4" />
+                        </span>
+                        <h3 className="text-sm font-semibold text-gray-900">Include all audio from the current tab</h3>
+                        <p className="max-w-sm text-xs text-gray-600">
+                          {isActive
+                            ? "Share this tab to capture all audio from it (you and the customer). In the dialog: choose this tab and check ☑ Share tab audio."
+                            : "When you’re on a call, click below to share this tab. We'll capture all audio from the tab. In the dialog: select this tab and check ☑ Share tab audio."}
+                        </p>
+                      </div>
+                      <div className="flex flex-col items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={isActive ? startCallStream : undefined}
+                          disabled={callStreamRequesting || !isActive}
+                          title={isActive ? "Share tab with audio to transcribe customer" : "Start a call first to enable"}
+                          className="flex items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {callStreamRequesting ? "Sharing…" : "Include all tab audio"}
+                        </button>
+                        {!isActive && (
+                          <p className="text-xs text-gray-500">Button activates when you’re on a call</p>
+                        )}
+                      </div>
+                      {callStreamRequesting && (
+                        <p className="text-xs text-amber-700">
+                          In the dialog: select the <strong>current tab</strong>, then enable <strong>☑ Share tab audio</strong> to include all audio from that tab.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="max-h-80 min-h-[140px] overflow-y-auto px-5 py-6">
                 {(isActive || isEnded || transcripts.length > 0) ? (
                   <div className="space-y-3">
                     {transcripts.length === 0 ? (
-                      <div className="space-y-2 text-center">
+                      <div className="space-y-3 text-center">
                         <p className="text-sm text-gray-700">Live transcript will appear here when you speak.</p>
-                        {isActive && (
-                          <p className="text-xs text-gray-500">
-                            {micStatus === "streaming"
-                              ? "Speak clearly — your mic is on."
-                              : micStatus === "denied" || micStatus === "error"
-                                ? "Allow microphone (dialer header) and unmute to enable transcription."
-                                : "Turn on the microphone and unmute so your speech can be transcribed."}
-                            {soundStatus === "locked" && " Click Allow sound for call audio (above) to hear the call."}
-                          </p>
+                        {!USE_ASSEMBLYAI_LIVE_TRANSCRIPTION && isActive && !isListening && (
+                          <>
+                            <p className="text-xs text-gray-600">In Safari and some browsers, click below to allow the microphone and start transcript.</p>
+                            <Button type="button" onClick={() => startListening()} className="bg-violet-600 text-white hover:bg-violet-700">
+                              Start live transcript
+                            </Button>
+                          </>
                         )}
+                        {isActive && isListening && <p className="text-xs text-emerald-600 font-medium">Listening… Speak to see transcript.</p>}
+                        {/* {isActive && (
+                          <p className="text-xs text-gray-500">
+                            {micStatus === "requesting"
+                              ? "Requesting microphone… Allow when prompted."
+                              : micStatus === "streaming"
+                                ? muted
+                                  ? "Speak clearly — you’re muted but your speech is still captured for this transcript."
+                                  : callStream
+                                  ? "Rep and customer are both being transcribed."
+                                  : "Speak clearly — your mic is on. To transcribe the customer too, click “Include all tab audio” above."
+                                : micStatus === "denied" || micStatus === "error"
+                                  ? "Allow microphone (click “Allow mic for live transcription” above or in the address bar) so speech can be transcribed and compliance checked."
+                                  : "Allow microphone so your speech can be transcribed and compliance can be calculated."}
+                            {soundStatus === "locked" && " Click \"Allow sound for call audio\" above to hear the customer. If that doesn't work, click once inside the RingCentral dialer (the call window)."}
+                          </p>
+                        )} */}
                       </div>
                     ) : (
                       transcripts.map((t, i) => (
@@ -1133,7 +1286,10 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                     <div ref={transcriptEndRef} aria-hidden="true" />
                   </div>
                 ) : (
-                  <p className="text-sm text-gray-500 text-center">Transcribed text will appear here.</p>
+                  <div className="space-y-2 text-center py-4">
+                    <p className="text-sm text-gray-700">Live transcript appears here during a call.</p>
+                    {/* <p className="text-xs text-gray-500">Click <strong>Start call (live transcript)</strong> above the dialer, then make your call in the widget.</p> */}
+                  </div>
                 )}
               </div>
             </section>

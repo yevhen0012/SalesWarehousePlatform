@@ -1,8 +1,6 @@
 "use client";
 
-import { DemoDialerContent } from "../DemoDialerContent";
-
-/** /dashboard/rep-portal/dialer/call = call page (in progress) */
+/** /dashboard/rep-portal/dialer/call — content rendered by dialer layout to keep RC widget mounted. */
 export default function DialerCallPage() {
-  return <DemoDialerContent callState="in_progress" />;
+  return null;
 }

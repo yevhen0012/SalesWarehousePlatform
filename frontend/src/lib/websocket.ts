@@ -134,7 +134,7 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
 
   useEffect(() => {
     if (shouldConnectRef.current) queueMicrotask(() => connectRef.current());
-  }, [shouldConnect]);
+  }, [shouldConnect, token]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
