@@ -1,8 +1,6 @@
 "use client";
 
-import { DemoDialerContent } from "./DemoDialerContent";
-
-/** /dashboard/rep-portal/dialer = demo dialer page (ready to dial) */
+/** /dashboard/rep-portal/dialer — content rendered by dialer layout to keep RC widget mounted. */
 export default function DemoDialerPage() {
-  return <DemoDialerContent callState="ready" />;
+  return null;
 }

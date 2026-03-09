@@ -217,7 +217,7 @@ export class RingCentralService {
     const body = JSON.stringify({
       from: { phoneNumber: fromE164 },
       to: { phoneNumber: toE164 },
-      playPrompt: false,
+      playPrompt: true, // Only dial customer after you answer; avoids "first leg failed" leaving customer with dead air
     });
 
     const doRequest = (accessToken: string) =>

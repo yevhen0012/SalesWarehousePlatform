@@ -213,16 +213,18 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
       !this.transcriptionSessions.has(callId)
     ) {
       this.transcriptionSessions.add(callId);
-      await this.transcription.startTranscription(
-        callId,
-        (chunk) => {
-          const s = callComplianceState.get(callId);
-          if (s && chunk.speaker === 'rep') {
+      const onTranscript = (chunk: { speaker: 'rep' | 'customer'; text: string; timestamp: number; isFinal?: boolean }) => {
+        const s = callComplianceState.get(callId);
+        if (s) {
+          if (chunk.speaker === 'rep') {
             s.repTranscript = (s.repTranscript + ' ' + chunk.text).trim();
+          } else {
+            s.customerTranscript = (s.customerTranscript + ' ' + chunk.text).trim();
           }
-          this.broadcastToCall(callId, { type: 'transcript', ...chunk });
-        },
-        async ({ satisfiedRules, score }) => {
+        }
+        this.broadcastToCall(callId, { type: 'transcript', ...chunk });
+      };
+      const onCompliance = async ({ satisfiedRules, score }: { satisfiedRules: string[]; score: number }) => {
           const s = callComplianceState.get(callId) ?? {
             satisfiedRules: [],
             repTranscript: '',
@@ -250,8 +252,9 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
             this.logger.warn(`Compliance evaluation (live STT) failed: ${err instanceof Error ? err.message : String(err)}`);
           }
           this.broadcastToCall(callId, { type: 'compliance', satisfiedRules, score, violatedRules });
-        },
-      );
+      };
+      await this.transcription.startTranscription(callId, 'rep', onTranscript, onCompliance);
+      await this.transcription.startTranscription(callId, 'customer', onTranscript, onCompliance);
     }
 
     if (
@@ -363,16 +366,20 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
   handleAudio(client: WebSocketClient, payload: unknown) {
     const raw = (payload ?? {}) as {
       callId?: string;
-      data?: string | { callId?: string; data?: string };
+      data?: string | { callId?: string; data?: string; speaker?: 'rep' | 'customer'; metadata?: { speaker?: string } };
     };
     const inner = typeof raw.data === 'object' && raw.data !== null ? raw.data : null;
     const callId = inner?.callId ?? raw.callId;
     const base64 = inner?.data ?? (typeof raw.data === 'string' ? raw.data : undefined);
+    const speaker = (inner?.speaker ?? (inner as { metadata?: { speaker?: string } })?.metadata?.speaker) === 'customer' ? 'customer' : 'rep';
     if (!callId || !base64 || typeof base64 !== 'string') return;
     try {
       const buf = Buffer.from(base64, 'base64');
-      this.transcription.sendAudio(callId, buf);
-      this.assemblyai.sendAudio(callId, buf);
+      this.transcription.sendAudio(callId, speaker, buf);
+      // RAG assistant: rep channel only (suggestions driven by rep speech)
+      if (speaker === 'rep') {
+        this.assemblyai.sendAudio(callId, buf);
+      }
     } catch {}
   }
 

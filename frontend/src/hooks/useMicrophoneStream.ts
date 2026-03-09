@@ -6,14 +6,15 @@ export type MicStatus = "idle" | "requesting" | "streaming" | "denied" | "error"
 
 /**
  * Captures microphone (rep) and optionally call audio (customer) and streams them separately.
- * Rep speech → event "audio" with speaker "rep". Customer (tab/system audio) → speaker "customer".
- * Enables real-time transcript for both sides. Outputs linear16 PCM at 16kHz mono for AssemblyAI.
+ * When uploadAudio is true: sends PCM to backend (AssemblyAI). When false: only acquires mic for browser STT.
  */
 export function useMicrophoneStream(options: {
   enabled: boolean;
   callId: string | null;
   send: ((data: string | object) => void) | null;
-  /** When true, keep stream but do not send audio (so live transcript can still run via Speech Recognition) */
+  /** When false, do not send audio to backend (use browser speech-to-text for live transcript). */
+  uploadAudio?: boolean;
+  /** When true, keep stream but do not send rep audio (so live transcript can still run via Speech Recognition) */
   muted?: boolean;
   /** Optional stream from getDisplayMedia (tab with system audio) to include the other side of the call */
   callStream?: MediaStream | null;
@@ -21,7 +22,7 @@ export function useMicrophoneStream(options: {
   /** Increment to retry requesting the microphone (e.g. after user clicks "Allow mic") */
   retryTrigger?: number;
 }) {
-  const { enabled, callId, send, muted = false, callStream = null, onStatusChange, retryTrigger = 0 } = options;
+  const { enabled, callId, send, uploadAudio = true, muted = false, callStream = null, onStatusChange, retryTrigger = 0 } = options;
   const [status, setStatus] = useState<MicStatus>("idle");
   const streamRef = useRef<MediaStream | null>(null);
   const callStreamRef = useRef<MediaStream | null>(null);
@@ -70,12 +71,25 @@ export function useMicrophoneStream(options: {
     const start = async () => {
       updateStatus("requesting");
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            channelCount: 1,
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
         streamRef.current = stream;
+
+        // When not uploading to backend (browser STT only), just hold mic and report streaming
+        if (!uploadAudio) {
+          updateStatus("streaming");
+          return;
+        }
 
         const ctx = new AudioContext();
         if (cancelled) {
@@ -85,6 +99,7 @@ export function useMicrophoneStream(options: {
         }
         contextRef.current = ctx;
 
+        // AssemblyAI streaming: 16 kHz, 16-bit PCM, mono
         const targetRate = 16000;
         const sourceRate = ctx.sampleRate;
         const ratio = sourceRate / targetRate;

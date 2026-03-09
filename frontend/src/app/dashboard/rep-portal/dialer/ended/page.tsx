@@ -1,8 +1,6 @@
 "use client";
 
-import { DemoDialerContent } from "../DemoDialerContent";
-
-/** /dashboard/rep-portal/dialer/ended = call ended (disposition) */
+/** /dashboard/rep-portal/dialer/ended — content rendered by dialer layout to keep RC widget mounted. */
 export default function DialerEndedPage() {
-  return <DemoDialerContent callState="ended" />;
+  return null;
 }
