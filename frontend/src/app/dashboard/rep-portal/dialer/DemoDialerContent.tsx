@@ -579,11 +579,12 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     setCallStreamRequesting(true);
 
     try {
-      // Customer audio: tab share with system audio. User must check "Share tab audio" in the browser dialog.
+      // Capture current tab with all audio from that tab. preferCurrentTab focuses the picker on this tab.
       const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
+        video: { displaySurface: 'browser' } as MediaTrackConstraints,
         audio: true,
-      });
+        preferCurrentTab: true,
+      } as DisplayMediaStreamOptions & { preferCurrentTab?: boolean });
       
       // Debug audio tracks
       const audioTracks = stream.getAudioTracks();
@@ -603,7 +604,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
         setCallStream(stream);
       } else {
         setCallStream(stream);
-        toast.success('Customer audio active. Both sides will be transcribed.', { duration: 4000 });
+        toast.success('All audio from this tab is now included. Both sides will be transcribed.', { duration: 4000 });
       }
       
       setCallStreamRequesting(false);
@@ -1134,14 +1135,14 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                       onClick={startCallStream}
                       disabled={callStreamRequesting}
                       className="ml-auto rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-700 hover:bg-violet-200 disabled:opacity-50"
-                      title="Share the RingCentral tab and check 'Share tab audio' for customer transcript"
+                      title="Share this tab and check Share tab audio to include all tab audio"
                     >
-                      {callStreamRequesting ? "Sharing…" : "Include call audio (share tab)"}
+                      {callStreamRequesting ? "Sharing…" : "Include all tab audio"}
                     </button>
                   )}
                   {isActive && callStreamRequesting && (
                     <p className="w-full text-center text-xs text-amber-700">
-                      In the dialog: choose the <strong>RingCentral tab</strong>, then check <strong>☑ Share tab audio</strong>.
+                      In the dialog: choose the <strong>current tab</strong>, then check <strong>☑ Share tab audio</strong> to include all audio.
                     </p>
                   )}
                   {isActive && callStream && (
@@ -1179,7 +1180,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                   </span>
                 </div>
               )}
-              {/* Include call audio (share tab) — Rep + Customer transcribed separately */}
+              {/* Include all tab audio — Rep + Customer transcribed separately */}
               {showDialer && USE_ASSEMBLYAI_LIVE_TRANSCRIPTION && (
                 <div
                   className={callStream ? "border-b border-emerald-100 bg-emerald-50/60 px-5 py-4" : "border-b border-violet-100 bg-violet-50/50 px-5 py-4"}
@@ -1210,11 +1211,11 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-700">
                           <Volume2 className="h-4 w-4" />
                         </span>
-                        <h3 className="text-sm font-semibold text-gray-900">Include call audio (share tab)</h3>
+                        <h3 className="text-sm font-semibold text-gray-900">Include all audio from the current tab</h3>
                         <p className="max-w-sm text-xs text-gray-600">
                           {isActive
-                            ? "Share the RingCentral tab with audio to transcribe both you and the customer. In the dialog: choose the RingCentral tab and check ☑ Share tab audio."
-                            : "When you’re on a call, click the button below to share the RingCentral tab with audio so we can transcribe both sides. In the dialog: choose the RingCentral tab and check ☑ Share tab audio."}
+                            ? "Share this tab to capture all audio from it (you and the customer). In the dialog: choose this tab and check ☑ Share tab audio."
+                            : "When you’re on a call, click below to share this tab. We'll capture all audio from the tab. In the dialog: select this tab and check ☑ Share tab audio."}
                         </p>
                       </div>
                       <div className="flex flex-col items-center gap-1">
@@ -1225,7 +1226,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                           title={isActive ? "Share tab with audio to transcribe customer" : "Start a call first to enable"}
                           className="flex items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                          {callStreamRequesting ? "Sharing…" : "Include call audio (share tab)"}
+                          {callStreamRequesting ? "Sharing…" : "Include all tab audio"}
                         </button>
                         {!isActive && (
                           <p className="text-xs text-gray-500">Button activates when you’re on a call</p>
@@ -1233,7 +1234,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                       </div>
                       {callStreamRequesting && (
                         <p className="text-xs text-amber-700">
-                          In the dialog: select the <strong>RingCentral tab</strong>, then enable <strong>☑ Share tab audio</strong>.
+                          In the dialog: select the <strong>current tab</strong>, then enable <strong>☑ Share tab audio</strong> to include all audio from that tab.
                         </p>
                       )}
                     </div>
@@ -1264,7 +1265,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                                   ? "Speak clearly — you’re muted but your speech is still captured for this transcript."
                                   : callStream
                                   ? "Rep and customer are both being transcribed."
-                                  : "Speak clearly — your mic is on. To transcribe the customer too, click “Include call audio (share tab)” above."
+                                  : "Speak clearly — your mic is on. To transcribe the customer too, click “Include all tab audio” above."
                                 : micStatus === "denied" || micStatus === "error"
                                   ? "Allow microphone (click “Allow mic for live transcription” above or in the address bar) so speech can be transcribed and compliance checked."
                                   : "Allow microphone so your speech can be transcribed and compliance can be calculated."}
