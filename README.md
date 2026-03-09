@@ -283,6 +283,7 @@ MVP/
 ```
 
 - **Backend README:** `backend/README.md` — API table, WebSocket auth, RingCentral redirect notes.
+- **Project guide:** `PROJECT_GUIDE.md` — project structure, features list, running locally, and deployment to **Vercel** (frontend) and **Render** (backend).
 - **Frontend:** Next.js default; no separate feature README.
 
 ---
