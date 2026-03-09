@@ -327,15 +327,13 @@ export function CustomRCDialer({ callId, send, onCallActive, uploadAudio = true 
                   <Phone className="h-4 w-4" /> Answer
                 </button>
               )}
-              {session.hangup && (
-                <button
-                  type="button"
-                  onClick={handleHangup}
-                  className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700"
-                >
-                  <PhoneOff className="h-4 w-4" /> Hang up
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleHangup}
+                className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700"
+              >
+                <PhoneOff className="h-4 w-4" /> Hang up
+              </button>
             </div>
           </div>
         ) : (
