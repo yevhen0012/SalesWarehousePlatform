@@ -5,6 +5,12 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { useWebSocket } from "@/lib/websocket";
 import { useMicrophoneStream } from "@/hooks/useMicrophoneStream";
 import { api } from "@/lib/api";
+import {
+  requestMicPermission,
+  getMicErrorMessage,
+  requestSoundPermission,
+  checkSoundPermission as checkSoundPermissionLib,
+} from "@/lib/mediaPermissions";
 
 // Extend Window interface to include webkitAudioContext for Safari compatibility
 declare global {
@@ -270,6 +276,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   const lastSimulateRef = useRef<{ text: string; ts: number } | null>(null);
   const alertedViolationsRef = useRef<Set<string>>(new Set());
   const recognitionRef = useRef<{ start: () => void; stop: () => void } | null>(null);
+  const wsLogOnceRef = useRef(false);
   const [isListening, setIsListening] = useState(false);
   const [manualSimulateText, setManualSimulateText] = useState("");
   /** AssemblyAI STT stream for AI assistant: accumulated final + current partial */
@@ -280,6 +287,10 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   const assistantTranscript = [assistantTranscriptAccumulated, assistantTranscriptPartial].filter(Boolean).join(" ");
 
   const handleWsMessage = useCallback((data: unknown) => {
+    if (!wsLogOnceRef.current) {
+      wsLogOnceRef.current = true;
+      console.log("%c[Rep Portal] WS connected — [Live transcript] / [Compliance] / [RAG Assistant] logs will appear here when you're in a call.", "color: #059669; font-weight: bold;");
+    }
     const msg = (data as {
       type?: string;
       speaker?: string;
@@ -299,6 +310,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
         lastSimulateRef.current = null;
         return;
       }
+      console.log("[Live transcript] step — received transcript", { speaker: msg.speaker, text: text.slice(0, 80) });
       setTranscripts((prev) => [
         ...prev,
         {
@@ -309,6 +321,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
       ]);
     }
     if (msg.type === "compliance") {
+      console.log("[Compliance] step — received", { score: msg.score, satisfiedCount: msg.satisfiedRules?.length, violatedCount: msg.violatedRules?.length });
       if (Array.isArray(msg.satisfiedRules)) setSatisfiedRules(msg.satisfiedRules);
       if (typeof msg.score === "number") setComplianceScore(Math.round(msg.score));
       if (Array.isArray(msg.violatedRules)) {
@@ -324,6 +337,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
       }
     }
     if (msg.type === "assistant-transcript" && typeof msg.transcript === "string") {
+      console.log("[RAG Assistant] step — received assistant-transcript", { isFinal: msg.isFinal, text: msg.transcript.slice(0, 80) });
       if (msg.isFinal) {
         setAssistantTranscriptAccumulated((prev) => (prev ? `${prev} ${msg.transcript}`.trim() : msg.transcript) ?? "");
         setAssistantTranscriptPartial("");
@@ -332,13 +346,16 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
       }
     }
     if (msg.type === "assistant-suggestion" && typeof (msg as { text?: string }).text === "string") {
-      setAssistantSuggestion((msg as { text: string }).text);
+      const suggestionText = (msg as { text: string }).text;
+      console.log("[RAG Assistant] step — received assistant-suggestion", { text: suggestionText.slice(0, 80) });
+      setAssistantSuggestion(suggestionText);
     }
   }, []);
 
   const { status: wsStatus, send } = useWebSocket({
     token: wsToken,
     path: "ws",
+    connect: !!wsToken,
     onMessage: handleWsMessage,
   });
 
@@ -394,68 +411,35 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
 
   /** Check if sound is allowed. Only "unlocked" when the user has clicked Allow sound and our context is still running. */
   const checkSoundPermission = useCallback(() => {
-    setSoundStatus("checking");
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) {
+    if (checkSoundPermissionLib() === "unsupported") {
       setSoundStatus("locked");
       return;
     }
-    // Only show "Sound on" if we previously unlocked via Allow sound and that context is still running
     if (soundContextRef.current?.state === "running") {
       setSoundStatus("unlocked");
       return;
     }
-    // Don't trust a brand-new context: in some browsers it can report "running" even when playback is blocked
     setSoundStatus("locked");
   }, []);
 
   /** Unlock sound on user gesture. Keep one AudioContext alive so the document stays allowed to play. */
   const allowSound = useCallback(async () => {
     setSoundStatus("checking");
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) {
-      setSoundStatus("locked");
-      toast.error("Audio not supported in this browser.", { duration: 6000 });
-      return;
-    }
-    try {
-      if (soundContextRef.current) {
-        try {
-          soundContextRef.current.close();
-        } catch {
-          // ignore
-        }
-        soundContextRef.current = null;
-      }
-      const ctx = new Ctx();
-      soundContextRef.current = ctx;
-      if (ctx.state === "suspended") await ctx.resume();
-      // Play a silent buffer so the document is fully unlocked for playback (required in strict browsers)
+    if (soundContextRef.current) {
       try {
-        const buf = ctx.createBuffer(1, 1, 22050);
-        const src = ctx.createBufferSource();
-        src.buffer = buf;
-        src.connect(ctx.destination);
-        src.start(0);
+        soundContextRef.current.close();
       } catch {
         // ignore
       }
-      const unlocked = ctx.state === "running";
-      setSoundStatus(unlocked ? "unlocked" : "locked");
-      if (unlocked) {
-        toast.success("Sound allowed. You can hear the call.", { duration: 4000 });
-      } else {
-        toast.error(
-          "Sound is blocked. Click the lock or info icon in the address bar → Site settings → set Sound or Autoplay to Allow, then refresh or click this button again.",
-          { duration: 8000 }
-        );
-      }
-    } catch {
-      setSoundStatus("locked");
-      toast.error(
-        "Could not enable sound. Check site settings (lock icon in address bar) and try again.",
-        { duration: 6000 }
-      );
+      soundContextRef.current = null;
+    }
+    const { context, state, message } = await requestSoundPermission();
+    if (context) soundContextRef.current = context;
+    setSoundStatus(state === "unlocked" ? "unlocked" : "locked");
+    if (state === "unlocked") {
+      toast.success(message, { duration: 4000 });
+    } else {
+      toast.error(message, { duration: 8000 });
     }
   }, []);
 
@@ -477,52 +461,39 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     };
   }, []);
 
-  // Enhanced WebRTC and SIP initialization with user interaction requirements
+  /** Request microphone (and optionally resume AudioContext) on user gesture before RingCentral connect. */
   const initializeWebRTC = async () => {
-    try {
-      console.log('[WebRTC] Initializing with user gesture');
-      
-      // Request microphone access with user gesture
-      const stream = await navigator.mediaDevices.getUserMedia({ 
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          sampleRate: 16000
-        }
-      });
-      
-      console.log('[WebRTC] Media stream acquired:', {
-        hasAudio: stream.getAudioTracks().length > 0,
-        tracks: stream.getAudioTracks().map(t => t.label)
-      });
-      
-      // Resume audio context if suspended
-      const audioContext = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioContext.state === 'suspended') {
-        await audioContext.resume();
-        console.log('[WebRTC] Audio context resumed');
+    const micResult = await requestMicPermission({
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      sampleRate: 16000,
+    });
+    if (!micResult.ok) {
+      throw new Error(getMicErrorMessage(micResult));
+    }
+    micResult.stream.getTracks().forEach((t) => t.stop());
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) {
+      const audioContext = new Ctx();
+      if (audioContext.state === "suspended") await audioContext.resume();
+      try {
+        audioContext.close();
+      } catch {
+        // ignore
       }
-      
-      return { stream, audioContext };
-    } catch (error) {
-      console.error('[WebRTC] Failed to initialize:', error);
-      throw error;
     }
   };
 
   const handleConnectRingCentral = async () => {
     setRcConnecting(true);
     try {
-      // Initialize WebRTC with user gesture before RingCentral
       await initializeWebRTC();
-      
-      console.log('[RC Connect] User clicked connect - providing user gesture');
-      
       const { url } = await api.getRingCentralInitUrl();
       window.location.href = url;
     } catch (err) {
-      console.error('[RC Connect] Failed to get init URL:', err);
+      const msg = err instanceof Error ? err.message : "Failed to connect.";
+      toast.error(msg, { duration: 8000 });
       setRcConnecting(false);
     }
   };
@@ -584,9 +555,10 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   const [callStreamRequesting, setCallStreamRequesting] = useState(false);
 
   const { status: micStatus } = useMicrophoneStream({
-    enabled: callState === "in_progress" && !!currentCallId && !!send && !muted,
+    enabled: callState === "in_progress" && !!currentCallId && !!send,
     callId: currentCallId ?? null,
     send,
+    muted,
     callStream,
     retryTrigger: micRetryTrigger,
   });
@@ -987,6 +959,14 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                     </div>
                   </div>
                   <div className="h-[600px] shrink-0 overflow-hidden">
+                    {isActive && soundStatus === "locked" && (
+                      <div className="mb-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                        <p className="font-medium">Can&apos;t hear the customer?</p>
+                        <p className="mt-1 text-amber-800">
+                          Click <strong>&quot;Allow sound for call audio&quot;</strong> in the Live Transcript section (to the right). If you still don&apos;t hear them, <strong>click once inside the RingCentral call area</strong> below so the browser allows call audio.
+                        </p>
+                      </div>
+                    )}
                     <iframe
                       id="rc-widget"
                       title="RingCentral dialer"
@@ -1022,25 +1002,13 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                     <button
                       type="button"
                       onClick={async () => {
-                        try {
-                          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                          stream.getTracks().forEach((t) => t.stop());
+                        const r = await requestMicPermission();
+                        if (r.ok) {
+                          r.stream.getTracks().forEach((t) => t.stop());
                           setMicRetryTrigger((c) => c + 1);
                           toast.success("Microphone allowed. Live transcription can start.");
-                        } catch (err) {
-                          const name = (err as Error)?.name ?? "";
-                          const isBlocked = name === "NotAllowedError" || name === "PermissionDeniedError";
-                          if (isBlocked) {
-                            toast.error(
-                              "Microphone is blocked. Click the lock or info icon in the address bar → Site settings → set Microphone to Allow, then refresh or click this button again.",
-                              { duration: 8000 }
-                            );
-                          } else {
-                            toast.error(
-                              "Could not access microphone. Check that a mic is connected and not in use by another app.",
-                              { duration: 6000 }
-                            );
-                          }
+                        } else {
+                          toast.error(getMicErrorMessage(r), { duration: 8000 });
                         }
                       }}
                       className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 hover:bg-amber-200"
@@ -1048,7 +1016,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                       <MicOff className="h-3.5 w-3.5" /> Allow mic for live transcription
                     </button>
                   )}
-                  {isActive && (
+                  {(isActive || (rcConnected && soundStatus !== "unlocked")) && (
                     <>
                       {soundStatus === "unlocked" && (
                         <span className="flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">
@@ -1061,6 +1029,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                           onClick={allowSound}
                           disabled={soundStatus === "checking"}
                           className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 hover:bg-amber-200 disabled:opacity-50"
+                          title="Required to hear the customer (call audio)"
                         >
                           <VolumeX className="h-3.5 w-3.5" />
                           {soundStatus === "checking" ? "Checking…" : "Allow sound for call audio"}
@@ -1111,12 +1080,18 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                         <p className="text-sm text-gray-700">Live transcript will appear here when you speak.</p>
                         {isActive && (
                           <p className="text-xs text-gray-500">
-                            {micStatus === "streaming"
-                              ? "Speak clearly — your mic is on."
-                              : micStatus === "denied" || micStatus === "error"
-                                ? "Allow microphone (dialer header) and unmute to enable transcription."
-                                : "Turn on the microphone and unmute so your speech can be transcribed."}
-                            {soundStatus === "locked" && " Click Allow sound for call audio (above) to hear the call."}
+                            {micStatus === "requesting"
+                              ? "Requesting microphone… Allow when prompted."
+                              : micStatus === "streaming"
+                                ? muted
+                                  ? "Speak clearly — you’re muted but your speech is still captured for this transcript."
+                                  : callStream
+                                  ? "Rep and customer are both being transcribed."
+                                  : "Speak clearly — your mic is on. To transcribe the customer too, click “Include call audio (share tab)” above."
+                                : micStatus === "denied" || micStatus === "error"
+                                  ? "Allow microphone (click “Allow mic for live transcription” above or in the address bar) so speech can be transcribed and compliance checked."
+                                  : "Allow microphone so your speech can be transcribed and compliance can be calculated."}
+                            {soundStatus === "locked" && " Click \"Allow sound for call audio\" above to hear the customer. If that doesn't work, click once inside the RingCentral dialer (the call window)."}
                           </p>
                         )}
                       </div>

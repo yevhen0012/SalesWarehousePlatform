@@ -91,14 +91,16 @@ export class AssemblyAIStreamingService implements OnModuleDestroy {
     });
 
     ws.on('error', (err) => {
-      console.log('[AssemblyAI] WS error', callId, (err as Error)?.message);
+      console.error('[AssemblyAI RAG] WS error', callId, (err as Error)?.message ?? err);
     });
 
-    ws.on('close', () => {
+    ws.on('close', (code, reason) => {
       this.sessions.delete(callId);
       this.callbacks.delete(callId);
       this.pendingBuffers.delete(callId);
-      console.log('[AssemblyAI] Session closed', { callId });
+      if (code !== 1000 && code !== 1005) {
+        console.warn('[AssemblyAI RAG] WS closed', callId, code, reason?.toString?.() ?? reason);
+      }
     });
 
     return true;

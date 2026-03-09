@@ -85,6 +85,7 @@ export function RepPortal() {
     }) ?? {};
     const text = typeof msg.text === "string" ? msg.text.trim() : "";
     if (msg.type === "transcript" && text) {
+      console.log("[Live transcript] step — received transcript", { speaker: msg.speaker, text: text.slice(0, 80) });
       const speaker: "agent" | "customer" = msg.speaker === "rep" ? "agent" : msg.speaker === "customer" ? "customer" : "customer";
       setTranscript((prev) => [
         ...prev,
@@ -92,6 +93,7 @@ export function RepPortal() {
       ]);
     }
     if (msg.type === "compliance") {
+      console.log("[Compliance] step — received", { satisfiedCount: msg.satisfiedRules?.length, violatedCount: msg.violatedRules?.length });
       if (Array.isArray(msg.satisfiedRules)) setSatisfiedRules(msg.satisfiedRules);
       if (Array.isArray(msg.violatedRules)) setViolatedRules(msg.violatedRules);
     }

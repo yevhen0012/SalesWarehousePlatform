@@ -68,6 +68,7 @@ model User {
   userNotificationSettings UserNotificationSettings?
   calls                   Call[]
   violations              Violation[]
+  complianceAlerts        ComplianceAlert[]
   invitationsSent         Invitation[] @relation("InvitationInvitedBy")
   @@map("users")
 }
@@ -195,23 +196,25 @@ model OrgQualitySettings {
 }
 
 model Call {
-  id                String    @id @default(uuid()) @db.Uuid
-  userId            String    @map("user_id") @db.Uuid
-  organizationId    String?   @map("organization_id") @db.Uuid
-  ringcentralCallId String?   @map("ringcentral_call_id")
-  status            String    @default("active")
-  startedAt         DateTime  @default(now()) @map("started_at")
-  endedAt           DateTime? @map("ended_at")
-  duration          Int?
-  complianceScore   Int?      @map("compliance_score")
-  callOutcome       String?   @map("call_outcome")
-  callNotes         String?   @map("call_notes") @db.Text
-  recordingUrl      String?   @map("recording_url") @db.Text
-  createdAt         DateTime  @default(now()) @map("created_at")
-  updatedAt         DateTime  @updatedAt @map("updated_at")
-  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  transcripts       Transcript[]
-  violations        Violation[]
+  id                 String              @id @default(uuid()) @db.Uuid
+  userId             String              @map("user_id") @db.Uuid
+  organizationId     String?             @map("organization_id") @db.Uuid
+  ringcentralCallId  String?             @map("ringcentral_call_id")
+  status             String              @default("active")
+  startedAt          DateTime            @default(now()) @map("started_at")
+  endedAt            DateTime?           @map("ended_at")
+  duration           Int?
+  complianceScore    Int?                @map("compliance_score")
+  callOutcome        String?             @map("call_outcome")
+  callNotes          String?             @map("call_notes") @db.Text
+  recordingUrl       String?             @map("recording_url") @db.Text
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @updatedAt @map("updated_at")
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transcripts        Transcript[]
+  violations         Violation[]
+  complianceAlerts   ComplianceAlert[]
+  assistantLogs      CallAssistantLog[]
   @@index([userId])
   @@index([organizationId])
   @@index([ringcentralCallId])
@@ -270,4 +273,34 @@ model Violation {
   @@index([ruleId])
   @@index([createdAt])
   @@map("violations")
+}
+
+/// In-call compliance alert history: one row per real-time violation alert broadcast during a call.
+/// Used for auditing and reporting; Violation is created only when the user saves the call.
+model ComplianceAlert {
+  id        String   @id @default(uuid()) @db.Uuid
+  callId    String   @map("call_id") @db.Uuid
+  ruleId    String?  @map("rule_id") @db.Uuid
+  ruleName  String   @map("rule_name")
+  severity  String
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  call      Call     @relation(fields: [callId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([callId])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("compliance_alerts")
+}
+
+/// AssemblyAI RAG Assistant: one row per transcript turn + suggestion during a call.
+model CallAssistantLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  callId     String   @map("call_id") @db.Uuid
+  transcript String   @db.Text
+  suggestion String? @db.Text
+  createdAt  DateTime @default(now()) @map("created_at")
+  call       Call     @relation(fields: [callId], references: [id], onDelete: Cascade)
+  @@index([callId])
+  @@map("call_assistant_logs")
 }

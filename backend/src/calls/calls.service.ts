@@ -45,6 +45,7 @@ export class CallsService {
       include: {
         transcripts: { orderBy: { timestamp: 'asc' } },
         violations: { include: { rule: true } },
+        assistantLogs: { orderBy: { createdAt: 'asc' } },
       },
     });
   }

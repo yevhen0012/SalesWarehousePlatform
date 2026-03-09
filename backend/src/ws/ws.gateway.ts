@@ -1,3 +1,19 @@
+/**
+ * WebSocket gateway for the dialer: real-time audio, live transcript, compliance, and AI assistant.
+ *
+ * Live transcript: Client sends PCM audio (event "audio"); TranscriptionService streams to AssemblyAI
+ * and broadcasts transcript chunks (type "transcript"). When server-side STT is not configured,
+ * client can send simulate-transcript (browser Speech Recognition) and we run compliance on that.
+ *
+ * Compliance: On each transcript update we evaluate org compliance rules (disclosure + prohibited
+ * language). Satisfied rules and score are broadcast (type "compliance"); violated rules are
+ * broadcast so the UI can show alerts. Violations are persisted to DB only when the user saves
+ * the call (PATCH /calls/:id with violations).
+ *
+ * AssemblyAI RAG assist: AssemblyAIStreamingService runs in parallel for the same audio stream;
+ * it sends assistant-transcript and we derive RAG suggestions from transcript turns (stub;
+ * replace ragSuggestionFromTranscript with real RAG/LLM when available).
+ */
 import {
   WebSocketGateway,
   WebSocketServer,
@@ -34,11 +50,14 @@ type CallComplianceState = {
   repTranscript: string;
   customerTranscript: string;
   orgId: string | null;
+  userId: string | null;
 };
 
 const callComplianceState = new Map<string, CallComplianceState>();
 /** Track which rule violations we've already saved per call to avoid duplicates */
 const callViolationsSaved = new Map<string, Set<string>>();
+/** Track which in-call compliance alerts we've already logged (callId:ruleId) to avoid duplicate rows */
+const callAlertsLogged = new Map<string, Set<string>>();
 
 @WebSocketGateway({
   path: '/ws',
@@ -176,10 +195,12 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
         repTranscript: '',
         customerTranscript: '',
         orgId,
+        userId: client.userId ?? null,
       });
     }
     const state = callComplianceState.get(callId)!;
     if (state.orgId == null) state.orgId = orgId;
+    if (state.userId == null) state.userId = client.userId ?? null;
     client.send(
       JSON.stringify({
         type: 'compliance',
@@ -207,6 +228,7 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
             repTranscript: '',
             customerTranscript: '',
             orgId: null,
+            userId: null,
           };
           s.satisfiedRules = satisfiedRules;
           callComplianceState.set(callId, s);
@@ -223,6 +245,7 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
               severity: v.severity,
               matchedIn: v.matchedIn,
             }));
+            await this.logComplianceAlertsIfNeeded(callId, s.userId, violatedRules);
           } catch (err) {
             this.logger.warn(`Compliance evaluation (live STT) failed: ${err instanceof Error ? err.message : String(err)}`);
           }
@@ -236,7 +259,7 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
       !this.assemblyaiSessions.has(callId)
     ) {
       this.assemblyaiSessions.add(callId);
-      await this.assemblyai.startSession(callId, (turn) => {
+      await this.assemblyai.startSession(callId, async (turn) => {
         this.broadcastToCall(callId, {
           type: 'assistant-transcript',
           transcript: turn.transcript,
@@ -246,8 +269,23 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
         if (turn.isFinal && turn.transcript) {
           const suggestion = this.ragSuggestionFromTranscript(turn.transcript);
           this.broadcastToCall(callId, { type: 'assistant-suggestion', text: suggestion });
+          await this.persistAssistantLog(callId, turn.transcript, suggestion);
         }
       });
+    }
+  }
+
+  /** Persist AssemblyAI RAG assistant transcript + suggestion to DB. */
+  private async persistAssistantLog(callId: string, transcript: string, suggestion: string): Promise<void> {
+    try {
+      const prisma = this.prisma as unknown as {
+        callAssistantLog: { create: (arg: { data: { callId: string; transcript: string; suggestion: string } }) => Promise<unknown> };
+      };
+      await prisma.callAssistantLog.create({
+        data: { callId, transcript, suggestion },
+      });
+    } catch (err) {
+      this.logger.warn(`Failed to persist assistant log: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -285,7 +323,40 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
     await this.assemblyai.stopSession(callId);
     callComplianceState.delete(callId);
     callViolationsSaved.delete(callId);
+    callAlertsLogged.delete(callId);
     client.callId = null;
+  }
+
+  /** Persist in-call compliance alerts to compliance_alerts for history; skip if already logged for this call+rule. */
+  private async logComplianceAlertsIfNeeded(
+    callId: string,
+    userId: string | null,
+    violatedRules: Array<{ id?: string; name: string; severity: string }>,
+  ): Promise<void> {
+    if (!userId || violatedRules.length === 0) return;
+    let logged = callAlertsLogged.get(callId);
+    if (!logged) {
+      logged = new Set<string>();
+      callAlertsLogged.set(callId, logged);
+    }
+    for (const v of violatedRules) {
+      const key = v.id ?? v.name;
+      if (logged.has(key)) continue;
+      logged.add(key);
+      try {
+        await (this.prisma as unknown as { complianceAlert: { create: (arg: { data: { callId: string; userId: string; ruleId: string | null; ruleName: string; severity: string } }) => Promise<unknown> } }).complianceAlert.create({
+          data: {
+            callId,
+            userId,
+            ruleId: v.id ?? null,
+            ruleName: v.name,
+            severity: v.severity,
+          },
+        });
+      } catch (err) {
+        this.logger.warn(`Failed to log compliance alert: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
   }
 
   @SubscribeMessage('audio')
@@ -330,7 +401,9 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
       repTranscript: '',
       customerTranscript: '',
       orgId: null,
+      userId: null,
     };
+    if (state.userId == null) state.userId = client.userId ?? null;
     if (speaker === 'rep') {
       state.repTranscript = (state.repTranscript + ' ' + text.trim()).trim();
     } else {
@@ -368,6 +441,7 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
         severity: v.severity,
         matchedIn: v.matchedIn,
       }));
+      await this.logComplianceAlertsIfNeeded(callId, state.userId, violatedRules);
 
       // Map DB satisfied rules to standard checklist ids and merge
       const standardIds = new Set(satisfiedRules);

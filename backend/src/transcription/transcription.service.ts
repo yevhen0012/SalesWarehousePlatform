@@ -14,8 +14,16 @@ export type TranscriptChunk = {
 export type OnTranscriptCallback = (chunk: TranscriptChunk) => void;
 export type OnComplianceCallback = (data: { satisfiedRules: string[]; score: number }) => void;
 
-const ASSEMBLYAI_WS_URL_V2 = 'wss://api.assemblyai.com/v2/realtime/ws';
+/** AssemblyAI v2 is deprecated; use v3 (Universal Streaming). */
+const ASSEMBLYAI_WS_V3_BASE = 'wss://streaming.assemblyai.com/v3/ws';
 const SAMPLE_RATE = 16000;
+
+function buildV3Url(): string {
+  const params = new URLSearchParams();
+  params.set('sample_rate', String(SAMPLE_RATE));
+  params.set('format_turns', 'true');
+  return `${ASSEMBLYAI_WS_V3_BASE}?${params.toString()}`;
+}
 
 @Injectable()
 export class TranscriptionService implements OnModuleDestroy {
@@ -50,7 +58,7 @@ export class TranscriptionService implements OnModuleDestroy {
 
     this.audioBuffer.set(callId, []);
 
-    const url = `${ASSEMBLYAI_WS_URL_V2}?sample_rate=${SAMPLE_RATE}`;
+    const url = buildV3Url();
     const ws = new WebSocket(url, {
       headers: {
         Authorization: env.assemblyaiApiKey,
@@ -73,13 +81,16 @@ export class TranscriptionService implements OnModuleDestroy {
       try {
         const raw = typeof data === 'string' ? data : data.toString('utf8');
         const msg = JSON.parse(raw) as {
-          text?: string;
-          message_type?: string;
+          type?: string;
+          transcript?: string;
+          turn_is_formatted?: boolean;
         };
-        const text = msg.text?.trim();
+        if (msg.type === 'Begin' || msg.type === 'Termination') return;
+        if (msg.type !== 'Turn') return;
+        const text = (msg.transcript ?? '').trim();
         if (!text) return;
 
-        const isFinal = msg.message_type === 'FinalTranscript';
+        const isFinal = msg.turn_is_formatted === true;
         const chunk: TranscriptChunk = {
           speaker: 'rep',
           text,
@@ -104,13 +115,16 @@ export class TranscriptionService implements OnModuleDestroy {
       }
     });
 
-    ws.on('error', () => {
-      // AssemblyAI error — ignore or handle silently
+    ws.on('error', (err) => {
+      console.error('[Transcription] AssemblyAI WS error', callId, (err as Error)?.message ?? err);
     });
 
-    ws.on('close', () => {
+    ws.on('close', (code, reason) => {
       this.liveConnections.delete(callId);
       this.audioBuffer.delete(callId);
+      if (code !== 1000 && code !== 1005) {
+        console.warn('[Transcription] AssemblyAI WS closed', callId, code, reason?.toString?.() ?? reason);
+      }
     });
 
     return true;
@@ -150,7 +164,7 @@ export class TranscriptionService implements OnModuleDestroy {
       try {
         if (conn.ws.readyState === WebSocket.OPEN) {
           try {
-            conn.ws.send(JSON.stringify({ terminate_session: true }));
+            conn.ws.send(JSON.stringify({ type: 'Terminate' }));
           } catch {
             // ignore
           }
@@ -178,7 +192,7 @@ export class TranscriptionService implements OnModuleDestroy {
       try {
         if (conn.ws.readyState === WebSocket.OPEN) {
           try {
-            conn.ws.send(JSON.stringify({ terminate_session: true }));
+            conn.ws.send(JSON.stringify({ type: 'Terminate' }));
           } catch {
             // ignore
           }
