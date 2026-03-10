@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/Input";
 import { LogoBadge } from "@/components/auth/LogoBadge";
 import { validatePassword, validateConfirmPassword } from "@/lib/validation";
 import { api, setToken, notifyLoginSuccess } from "@/lib/api";
+import { SwpLogo } from "@/components/auth/SwpLogo";
 
 type ResetStatus = "loading" | "ready" | "invalid_link" | "success";
 
@@ -134,7 +135,7 @@ export default function ResetPasswordPage() {
         >
           ← Back to sign in
         </Link>
-        <LogoBadge title="MVP" />
+        <SwpLogo />
         <div className="text-center">
           <h1 className="text-3xl font-bold text-black">Enter new password</h1>
           <p className="mt-2 text-gray-600">
