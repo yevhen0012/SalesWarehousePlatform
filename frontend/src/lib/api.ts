@@ -166,6 +166,16 @@ async function request<T>(
     const err: ApiError = (data as ApiError)?.message
       ? (data as ApiError)
       : { message: (data as { error?: string })?.error ?? `Request failed: ${res.status}` };
+    // if (typeof window !== "undefined") {
+    //   import("sonner").then(({ toast }) => {
+    //     toast.error(err.message, { duration: 6000 });
+    //     if (err.errors && typeof err.errors === "object") {
+    //       Object.values(err.errors).forEach((msg) => {
+    //         if (msg && msg !== err.message) toast.error(msg, { duration: 6000 });
+    //       });
+    //     }
+    //   }).catch(() => {});
+    // }
     throw err;
   }
   return data as T;
@@ -233,25 +243,19 @@ export const api = {
     });
   },
 
-  /** Sync new password to backend after Supabase recovery (updateUser). */
-  async supabaseUpdatePassword(accessToken: string, password: string): Promise<{ ok: boolean }> {
-    return request<{ ok: boolean }>("/auth/supabase-update-password", {
-      method: "POST",
-      body: JSON.stringify({ access_token: accessToken, password }),
-    });
-  },
-
-  /** Returns the GitHub OAuth URL (redirect goes to frontend /auth/github/callback). */
-  async getGithubAuthUrl(): Promise<OAuthAuthResponse> {
-    return request<OAuthAuthResponse>("/auth/github", { method: "GET" });
-  },
-
-  /** Exchange GitHub OAuth code for user/token (callback page). */
-  async exchangeGithubCode(code: string, redirectUri?: string): Promise<LoginResponse> {
-    return request<LoginResponse>("/auth/github/callback", {
-      method: "POST",
-      body: JSON.stringify({ code, redirect_uri: redirectUri }),
-    });
+  /** Sync new password to backend after Supabase recovery (updateUser). Returns token/user when successful so the user can be logged in and redirected to dashboard. */
+  async supabaseUpdatePassword(
+    accessToken: string,
+    password: string
+  ): Promise<{ ok: boolean; token?: string; user?: AuthUser }> {
+    return request<{ ok: boolean; token?: string; user?: AuthUser }>(
+      "/auth/supabase-update-password",
+      {
+        method: "POST",
+        body: JSON.stringify({ access_token: accessToken, password }),
+        credentials: "include",
+      }
+    );
   },
 
   /** Returns the Google OAuth URL (redirect goes to frontend /auth/google/callback). */
@@ -359,14 +363,10 @@ export const api = {
 
   /** Check if RingCentral is connected (requires auth). */
   async getRingCentralStatus(): Promise<{ connected: boolean; expiresAt?: string | null }> {
-    try {
-      return await request<{ connected: boolean; expiresAt?: string | null }>(
-        "/integrations/ringcentral/status",
-        { auth: true }
-      );
-    } catch {
-      return request<{ connected: boolean }>("/auth/ringcentral/status", { auth: true });
-    }
+    return request<{ connected: boolean; expiresAt?: string | null }>(
+      "/integrations/ringcentral/status",
+      { auth: true }
+    );
   },
 
   /** Get SIP provision for Web Phone SDK (custom widget). Requires RingCentral connected. */
@@ -379,7 +379,7 @@ export const api = {
 
   /** Disconnect RingCentral (remove stored tokens). Requires auth. */
   async disconnectRingCentral(): Promise<{ ok: boolean }> {
-    return request<{ ok: boolean }>("/auth/ringcentral", {
+    return request<{ ok: boolean }>("/integrations/ringcentral", {
       method: "DELETE",
       auth: true,
     });
@@ -529,10 +529,14 @@ export const api = {
     });
   },
 
-  /** List calls for current user. */
-  async getCalls(limit?: number): Promise<CallWithTranscripts[]> {
-    const url = limit ? `/calls?limit=${limit}` : "/calls";
-    return request<CallWithTranscripts[]>(url, { auth: true });
+  /** List calls for current user. Returns paginated shape { data, total, page, limit }; for backward compatibility returns the data array. */
+  async getCalls(limit?: number, page = 1): Promise<CallWithTranscripts[]> {
+    const params = new URLSearchParams();
+    if (limit) params.set("limit", String(limit));
+    params.set("page", String(page));
+    const url = `/calls?${params.toString()}`;
+    const res = await request<{ data: CallWithTranscripts[]; total?: number; page?: number; limit?: number } | CallWithTranscripts[]>(url, { auth: true });
+    return Array.isArray(res) ? res : (res.data ?? []);
   },
 
   /** Today's goals: calls, connects, qualified, booked (for dashboard). */

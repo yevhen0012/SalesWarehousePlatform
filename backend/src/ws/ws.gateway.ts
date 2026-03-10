@@ -59,6 +59,10 @@ const callViolationsSaved = new Map<string, Set<string>>();
 /** Track which in-call compliance alerts we've already logged (callId:ruleId) to avoid duplicate rows */
 const callAlertsLogged = new Map<string, Set<string>>();
 
+const WS_RATE_LIMIT_WINDOW_MS = 1000;
+const WS_RATE_LIMIT_MAX = 100;
+const clientMessageCounts = new WeakMap<WebSocket, { count: number; windowStart: number }>();
+
 @WebSocketGateway({
   path: '/ws',
   cors: {
@@ -107,7 +111,7 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const token =
       url.searchParams.get('token') ??
       (request?.headers?.['sec-websocket-protocol'] as string)?.replace('Bearer ', '');
-    const allowAnonymous = env.nodeEnv === 'development' && process.env.WS_ALLOW_ANONYMOUS === 'true';
+    const allowAnonymous = env.wsAllowAnonymous;
 
     if (!token && !allowAnonymous) {
       client.close(4001, 'Missing auth token');
@@ -139,7 +143,18 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   handleDisconnect(client: WebSocketClient) {
+    const callId = client.callId ?? null;
     client.callId = null;
+    if (callId) {
+      const othersInCall = Array.from(this.server.clients).filter(
+        (c) => (c as unknown as WebSocketClient).callId === callId,
+      );
+      if (othersInCall.length === 0) {
+        callComplianceState.delete(callId);
+        callViolationsSaved.delete(callId);
+        callAlertsLogged.delete(callId);
+      }
+    }
   }
 
   /** Send message to all WS connections for a specific user (e.g. user-update sync). */
@@ -151,6 +166,23 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
         ws.send(data);
       }
     });
+  }
+
+  /** Per-client message rate limit (e.g. 100/sec). Returns false if over limit. */
+  private checkMessageRateLimit(client: WebSocketClient): boolean {
+    const now = Date.now();
+    let entry = clientMessageCounts.get(client as unknown as WebSocket);
+    if (!entry) {
+      clientMessageCounts.set(client as unknown as WebSocket, { count: 1, windowStart: now });
+      return true;
+    }
+    if (now - entry.windowStart >= WS_RATE_LIMIT_WINDOW_MS) {
+      entry.count = 1;
+      entry.windowStart = now;
+      return true;
+    }
+    entry.count++;
+    return entry.count <= WS_RATE_LIMIT_MAX;
   }
 
   /** Broadcast to all clients subscribed to this callId */
@@ -166,13 +198,18 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   @SubscribeMessage('message')
   handleMessage(client: WebSocketClient, payload: unknown) {
+    if (!this.checkMessageRateLimit(client)) return;
     const from = client.userEmail ?? 'anonymous';
-    this.server.clients.forEach((c) => {
-      if (c.readyState === 1) {
-        (c as unknown as WebSocketClient).send(JSON.stringify({ type: 'message', from, payload }));
-      }
-    });
-    return { type: 'message', from, payload };
+    const msg = { type: 'message' as const, from, payload };
+    const callId =
+      (payload as { callId?: string; data?: { callId?: string } })?.callId ??
+      (payload as { data?: { callId?: string } })?.data?.callId;
+    if (callId) {
+      this.broadcastToCall(callId, msg);
+    } else {
+      client.send(JSON.stringify(msg));
+    }
+    return msg;
   }
 
   @SubscribeMessage('join-call')
@@ -364,6 +401,7 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   @SubscribeMessage('audio')
   handleAudio(client: WebSocketClient, payload: unknown) {
+    if (!this.checkMessageRateLimit(client)) return;
     const raw = (payload ?? {}) as {
       callId?: string;
       data?: string | { callId?: string; data?: string; speaker?: 'rep' | 'customer'; metadata?: { speaker?: string } };
@@ -380,7 +418,9 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
       if (speaker === 'rep') {
         this.assemblyai.sendAudio(callId, buf);
       }
-    } catch {}
+    } catch (err) {
+      this.logger.debug(`handleAudio malformed or failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   /**
@@ -393,6 +433,7 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
     client: WebSocketClient,
     payload: unknown,
   ) {
+    if (!this.checkMessageRateLimit(client)) return;
     const data = (payload as { data?: { callId?: string; speaker?: string; text?: string } })?.data ?? payload;
     const parsed = data as { callId?: string; speaker?: string; text?: string };
     const callId = parsed?.callId;

@@ -63,31 +63,46 @@ export class CallsService {
     return this.update(call.id, data);
   }
 
-  async listByUser(userId: string, limit = 50) {
+  async listByUser(userId: string, limit = 50, skip = 0) {
     return this.prisma.call.findMany({
       where: { userId },
       orderBy: { startedAt: 'desc' },
+      skip,
       take: limit,
       include: { transcripts: { orderBy: { timestamp: 'asc' } } },
     });
   }
 
-  async listByOrg(organizationId: string, limit = 50) {
+  async countByUser(userId: string) {
+    return this.prisma.call.count({ where: { userId } });
+  }
+
+  async listByOrg(organizationId: string, limit = 50, skip = 0) {
     return this.prisma.call.findMany({
       where: { organizationId },
       orderBy: { startedAt: 'desc' },
+      skip,
       take: limit,
       include: { transcripts: { orderBy: { timestamp: 'asc' } } },
     });
   }
 
+  async countByOrg(organizationId: string) {
+    return this.prisma.call.count({ where: { organizationId } });
+  }
+
   /** All calls (super_admin). */
-  async listAll(limit = 50) {
+  async listAll(limit = 50, skip = 0) {
     return this.prisma.call.findMany({
       orderBy: { startedAt: 'desc' },
+      skip,
       take: limit,
       include: { transcripts: { orderBy: { timestamp: 'asc' } } },
     });
+  }
+
+  async countAll() {
+    return this.prisma.call.count();
   }
 
   /** Attach user profile (fullName, email) to each call for admin/super_admin list views. */

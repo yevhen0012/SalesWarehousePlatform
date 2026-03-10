@@ -54,18 +54,30 @@ export class AdminController {
 
   @Get('users')
   @PlatformRoles('admin', 'super_admin')
-  async listUsers(@CurrentUser() user: JWTPayload) {
+  async listUsers(
+    @CurrentUser() user: JWTPayload,
+    @Query('page') pageStr?: string,
+    @Query('limit') limitStr?: string,
+  ) {
     const isSuperAdmin = user.platformRole === 'super_admin';
     const orgId = user.orgId ?? undefined;
     if (!isSuperAdmin && !orgId) {
       throw new ForbiddenException('Organization context required');
     }
-    const profiles = await this.prisma.profile.findMany({
-      where: (isSuperAdmin ? undefined : { organizationId: orgId }) as any,
-      orderBy: { updatedAt: 'desc' },
-      take: 500,
-      select: { id: true, email: true, fullName: true, platformRole: true, provider: true, active: true },
-    });
+    const page = Math.max(1, parseInt(pageStr ?? '1', 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(limitStr ?? '50', 10) || 50));
+    const skip = (page - 1) * limit;
+    const where = isSuperAdmin ? undefined : { organizationId: orgId };
+    const [profiles, total] = await Promise.all([
+      this.prisma.profile.findMany({
+        where: where as any,
+        orderBy: { updatedAt: 'desc' },
+        skip,
+        take: limit,
+        select: { id: true, email: true, fullName: true, platformRole: true, provider: true, active: true },
+      }),
+      this.prisma.profile.count({ where: where as any }),
+    ]);
     return {
       users: profiles.map((p: Pick<Profile, 'id' | 'email' | 'fullName' | 'platformRole' | 'provider' | 'active'>) => ({
         id: p.id,
@@ -75,6 +87,9 @@ export class AdminController {
         provider: p.provider ?? undefined,
         active: p.active,
       })),
+      total,
+      page,
+      limit,
     };
   }
 

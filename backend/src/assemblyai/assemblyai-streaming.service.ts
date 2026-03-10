@@ -1,4 +1,4 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import WebSocket from 'ws';
 import { env } from '../config/env';
 
@@ -23,6 +23,7 @@ export type AssemblyAITurnCallback = (payload: {
  */
 @Injectable()
 export class AssemblyAIStreamingService implements OnModuleDestroy {
+  private readonly logger = new Logger(AssemblyAIStreamingService.name);
   private sessions = new Map<
     string,
     {
@@ -82,7 +83,7 @@ export class AssemblyAIStreamingService implements OnModuleDestroy {
       for (const buf of buffered) acc = Buffer.concat([acc, buf]);
       this.sendAccumulator.set(callId, acc);
       this.flushRagChunks(callId, session);
-      console.log('[AssemblyAI] Session opened', { callId });
+      this.logger.log(`Session opened callId=${callId}`);
     });
 
     ws.on('message', (data: Buffer | string) => {

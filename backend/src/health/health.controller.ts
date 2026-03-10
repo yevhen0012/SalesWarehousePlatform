@@ -1,6 +1,9 @@
-import { Controller, Get, Res } from '@nestjs/common';
+import { Controller, Get, Res, UseGuards } from '@nestjs/common';
 import { Response } from 'express';
 import { SupabaseService } from '../config/supabase.service';
+import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { PlatformRoleGuard } from '../common/guards/platform-role.guard';
+import { PlatformRoles } from '../common/decorators/platform-roles.decorator';
 
 @Controller()
 export class HealthController {
@@ -12,6 +15,8 @@ export class HealthController {
   }
 
   @Get('db-check')
+  @UseGuards(JwtAuthGuard, PlatformRoleGuard)
+  @PlatformRoles('super_admin')
   async dbCheck(@Res() res: Response) {
     try {
       const [usersRes, profilesRes] = await Promise.all([

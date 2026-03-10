@@ -1,67 +1,19 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { toast } from "sonner";
-import { api, notifyLoginSuccess, type ApiError } from "@/lib/api";
+import { Suspense, useEffect } from "react";
+import { useRouter } from "next/navigation";
 
+/** GitHub OAuth is not implemented in this backend. Redirect to login with message. */
 function GithubCallbackContent() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
-  const [error, setError] = useState<string | null>(null);
-
   useEffect(() => {
-    const code = searchParams.get("code");
-    if (!code) {
-      const msg = "Missing authorization code";
-      queueMicrotask(() => {
-        setStatus("error");
-        setError(msg);
-      });
-      toast.error(msg);
-      return;
-    }
-    const redirectUri =
-      typeof window !== "undefined" ? `${window.location.origin}/auth/github/callback` : undefined;
-    api
-      .exchangeGithubCode(code, redirectUri)
-      .then((res) => {
-        if (res.user) notifyLoginSuccess();
-        setStatus("success");
-        router.replace("/dashboard");
-      })
-      .catch((err: ApiError) => {
-        setStatus("error");
-        const msg = err.message ?? "GitHub sign in failed";
-        setError(msg);
-        toast.error(msg);
-      });
-  }, [searchParams, router]);
-
-  if (status === "loading") {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F8F9FA]">
-        <p className="text-gray-600">Signing you in…</p>
-      </div>
-    );
-  }
-
-  if (status === "error") {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#F8F9FA] p-4">
-        <p className="text-center text-red-600">{error}</p>
-        <a
-          href="/login"
-          className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
-        >
-          Back to sign in
-        </a>
-      </div>
-    );
-  }
-
-  return null;
+    router.replace("/login?error=GitHub+sign-in+is+not+configured");
+  }, [router]);
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[#F8F9FA]">
+      <p className="text-gray-600">GitHub sign-in is not configured. Redirecting to login…</p>
+    </div>
+  );
 }
 
 export default function GithubCallbackPage() {

@@ -15,7 +15,7 @@ import { PrismaModule } from '../prisma/prisma.module';
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.register({
       secret: env.sessionSecret,
-      signOptions: { expiresIn: '7d' },
+      signOptions: { expiresIn: '60m' },
     }),
     PrismaModule,
   ],

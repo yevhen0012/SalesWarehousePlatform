@@ -10,7 +10,7 @@ import { EmailService } from '../email/email.service';
 import { env } from '../config/env';
 import type { PlatformRole } from '../common/types';
 
-const SALT_ROUNDS = 10;
+const SALT_ROUNDS = 12;
 const DEV_CODE_EXPIRY_MS = 15 * 60 * 1000; // 15 minutes
 const INVITE_EXPIRY_DAYS = 7;
 
@@ -27,7 +27,7 @@ export class AuthService {
     private readonly emailService: EmailService,
   ) {}
 
-  /** JWT must include role + orgId for RBAC and multi-tenant isolation. */
+  /** JWT must include role + orgId for RBAC and multi-tenant isolation. Access token: 60m; use refresh tokens for longer sessions. */
   signToken(
     userId: string,
     email: string,
@@ -36,7 +36,7 @@ export class AuthService {
   ): string {
     return this.jwtService.sign(
       { sub: userId, email, platformRole, orgId: organizationId ?? null },
-      { secret: env.sessionSecret, expiresIn: '7d' },
+      { secret: env.sessionSecret, expiresIn: '60m' },
     );
   }
 
@@ -53,6 +53,19 @@ export class AuthService {
       };
     }
     return null;
+  }
+
+  /** Fresh profile data for WS token (avoids stale orgId/platformRole from HTTP JWT). */
+  async getProfileForWsToken(userId: string): Promise<{ email: string; orgId: string | null; platformRole: string }> {
+    const [user, profile] = await Promise.all([
+      this.prisma.user.findUnique({ where: { id: userId }, select: { email: true } }),
+      this.prisma.profile.findUnique({ where: { id: userId }, select: { organizationId: true, platformRole: true } }),
+    ]);
+    return {
+      email: user?.email ?? '',
+      orgId: profile?.organizationId ?? null,
+      platformRole: (profile?.platformRole as string) ?? 'rep',
+    };
   }
 
   /** Minimal user payload for OAuth redirect URL (id, email, platformRole) so frontend can redirect to role dashboard. */
@@ -189,21 +202,6 @@ export class AuthService {
   }
 
   /** Generate URL-safe slug from name; ensure unique by appending suffix if needed. */
-  private async uniqueOrgSlug(name: string): Promise<string> {
-    const base = name
-      .trim()
-      .toLowerCase()
-      .replace(/\s+/g, '-')
-      .replace(/[^a-z0-9-]/g, '')
-      .slice(0, 60) || 'org';
-    let slug = base;
-    let n = 0;
-    while (await this.prisma.organization.findUnique({ where: { slug } })) {
-      slug = `${base}-${++n}`;
-    }
-    return slug;
-  }
-
   async signup(email: string, password: string, confirmPassword: string) {
     const normalizedEmail = email.trim().toLowerCase();
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
@@ -262,7 +260,7 @@ export class AuthService {
     const normalizedEmail = email.trim().toLowerCase();
     const userRow = await this.prisma.user.findFirst({
       where: { email: normalizedEmail },
-      select: { id: true, email: true, passwordHash: true },
+      select: { id: true, email: true, passwordHash: true, emailVerified: true },
     });
 
     if (!userRow) {
@@ -272,6 +270,10 @@ export class AuthService {
     const match = await bcrypt.compare(password, userRow.passwordHash);
     if (!match) {
       return { error: 'Invalid email or password', status: 401 };
+    }
+
+    if (!userRow.emailVerified) {
+      return { error: 'Please verify your email before signing in. Check your inbox for the verification link or code.', status: 403 };
     }
 
     const activeError = await this.getDeactivatedError(userRow.id);
@@ -288,11 +290,16 @@ export class AuthService {
     return { token, user, status: 200 };
   }
 
-  async forgotPassword(_email: string) {
-    return {
-      message: 'If an account exists, you will receive a password reset email.',
-      status: 200,
-    };
+  async forgotPassword(email: string) {
+    const normalizedEmail = email?.trim()?.toLowerCase();
+    if (!normalizedEmail) return { error: 'Email is required', status: 400 };
+    if (!env.supabaseUrl || !env.supabaseServiceKey) {
+      return { error: 'Password reset is not configured. Contact support.', status: 503 };
+    }
+    const redirectTo = `${(env.frontendUrl || '').replace(/\/$/, '')}/auth/reset-password`;
+    const { error } = await this.supabase.getClient().auth.resetPasswordForEmail(normalizedEmail, { redirectTo });
+    if (error) return { error: error.message || 'Failed to send reset email', status: 400 };
+    return { message: 'If an account exists, you will receive a password reset email.', status: 200 };
   }
 
   async exchangeSupabaseSession(accessToken: string) {
@@ -365,25 +372,37 @@ export class AuthService {
     }
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
 
+    let userId: string | null = null;
     const updated = await this.prisma.user.updateMany({
       where: { supabaseUserId },
       data: { passwordHash },
     });
     if (updated.count > 0) {
-      return { ok: true, status: 200 };
-    }
-    const byEmail = await this.prisma.user.findFirst({
-      where: { email },
-      select: { id: true },
-    });
-    if (byEmail) {
-      await this.prisma.user.update({
-        where: { id: byEmail.id },
-        data: { passwordHash, supabaseUserId },
+      const u = await this.prisma.user.findFirst({
+        where: { supabaseUserId },
+        select: { id: true, email: true },
       });
-      return { ok: true, status: 200 };
+      userId = u?.id ?? null;
     }
-    return { error: 'User not found', status: 404 };
+    if (!userId) {
+      const byEmail = await this.prisma.user.findFirst({
+        where: { email },
+        select: { id: true },
+      });
+      if (byEmail) {
+        await this.prisma.user.update({
+          where: { id: byEmail.id },
+          data: { passwordHash, supabaseUserId },
+        });
+        userId = byEmail.id;
+      }
+    }
+    if (!userId) {
+      return { error: 'User not found', status: 404 };
+    }
+    const user = await this.getAuthUserPayload(userId, email);
+    const token = this.signToken(userId, email, user.platformRole as PlatformRole, user.organizationId);
+    return { ok: true, token, user, status: 200 };
   }
 
   async verifyEmail(email: string, code: string) {
@@ -402,6 +421,7 @@ export class AuthService {
       if (!userRow) {
         return { error: 'User not found', status: 400 };
       }
+      await this.prisma.user.update({ where: { id: userRow.id }, data: { emailVerified: true } });
       const activeError = await this.getDeactivatedError(userRow.id);
       if (activeError) return activeError;
       const user = await this.getAuthUserPayload(userRow.id, userRow.email ?? normalizedEmail);
@@ -433,7 +453,12 @@ export class AuthService {
     if (!data?.session?.access_token) {
       return { error: 'Verification failed. No session returned.', status: 400 };
     }
-
+    if (data.user?.id) {
+      await this.prisma.user.updateMany({
+        where: { supabaseUserId: data.user.id },
+        data: { emailVerified: true },
+      });
+    }
     return this.exchangeSupabaseSession(data.session.access_token);
   }
 

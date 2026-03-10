@@ -7,19 +7,28 @@ import {
   Query,
   Patch,
   UseGuards,
+  HttpCode,
+  HttpStatus,
+  Logger,
   UnauthorizedException,
   BadRequestException,
+  NotFoundException,
+  ForbiddenException,
 } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import { Readable } from 'stream';
 import { Res } from '@nestjs/common';
 import { Response } from 'express';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { WebhookSecretGuard } from '../common/guards/webhook-secret.guard';
+import { RingCentralWebhookGuard } from '../common/guards/ringcentral-webhook.guard';
 import { CurrentUser } from '../common/decorators/user.decorator';
 import { JWTPayload } from '../common/types';
 import { RingCentralService } from '../config/ringcentral.service';
 import { ComplianceRulesService } from '../compliance/compliance-rules.service';
 import { ViolationsService } from '../compliance/violations.service';
 import { CallsService } from './calls.service';
+import { RingOutDto } from './dto/ring-out.dto';
 
 /**
  * Call event webhooks and REST endpoints.
@@ -31,6 +40,8 @@ import { CallsService } from './calls.service';
  */
 @Controller('calls')
 export class CallsController {
+  private readonly logger = new Logger(CallsController.name);
+
   constructor(
     private readonly calls: CallsService,
     private readonly ringCentral: RingCentralService,
@@ -47,10 +58,12 @@ export class CallsController {
    * So calls are always tracked and can be transcribed/analysed regardless of how they were placed.
    */
   @Post('webhook/ringcentral')
+  @SkipThrottle()
+  @UseGuards(RingCentralWebhookGuard)
   async webhookRingCentral(@Body() body: Record<string, unknown>) {
     const validationToken = body.validationToken as string | undefined;
     if (validationToken) {
-      console.log('[RC Webhook] Validation request, returning validationToken');
+      this.logger.log('RC Webhook validation request');
       return { validationToken };
     }
 
@@ -60,16 +73,16 @@ export class CallsController {
     const parties = (rcBody?.parties ?? []) as Array<{ status?: { code?: string } }>;
     const eventTime = rcBody?.eventTime as string | undefined;
     const statusCodes = parties.map((p) => p.status?.code).filter(Boolean) as string[];
-    console.log('[RC Webhook] Event', { ownerId, telephonySessionId, eventTime, statusCodes });
+    this.logger.log(`RC Webhook event ownerId=${ownerId} sessionId=${telephonySessionId} statusCodes=${statusCodes.join(',')}`);
 
     if (!ownerId) {
-      console.log('[RC Webhook] Missing ownerId');
+      this.logger.warn('RC Webhook missing ownerId');
       return { ok: false, message: 'Missing ownerId' };
     }
 
     const userId = await this.ringCentral.findUserIdByExtensionId(String(ownerId));
     if (!userId) {
-      console.log('[RC Webhook] Unknown extension ownerId', ownerId);
+      this.logger.warn('RC Webhook unknown extension ownerId');
       return { ok: false, message: 'Unknown extension' };
     }
 
@@ -83,7 +96,7 @@ export class CallsController {
       const duration = existing?.startedAt && eventTime
         ? Math.round((new Date(eventTime).getTime() - new Date(existing.startedAt).getTime()) / 1000)
         : undefined;
-      console.log('[RC Webhook] Call ended (Disconnected)', { rcCallId, userId, duration });
+      this.logger.log(`RC Webhook call ended rcCallId=${rcCallId} duration=${duration}`);
       await this.calls.updateByRingCentralId(rcCallId, {
         status: 'completed',
         endedAt: new Date(),
@@ -95,14 +108,14 @@ export class CallsController {
     if ((isSetupOrProceeding || statusCodes.length > 0) && rcCallId) {
       const existing = await this.calls.findByRingCentralId(rcCallId);
       if (!existing) {
-        console.log('[RC Webhook] Call started (Setup/Proceeding/Answered)', { rcCallId, userId });
+        this.logger.log(`RC Webhook call started rcCallId=${rcCallId}`);
         await this.calls.create({
           userId,
           organizationId: null,
           ringcentralCallId: rcCallId,
         });
       } else {
-        console.log('[RC Webhook] Call event (existing session)', { rcCallId, statusCodes });
+        this.logger.log(`RC Webhook existing session rcCallId=${rcCallId}`);
       }
       return { ok: true };
     }
@@ -118,10 +131,12 @@ export class CallsController {
    * Optional: verify X-RingCentral-Signature header for production.
    */
   @Post('webhook/ringcentral/ringout')
+  @SkipThrottle()
+  @UseGuards(RingCentralWebhookGuard)
   async webhookRingOut(@Body() body: Record<string, unknown>) {
     const validationToken = body.validationToken as string | undefined;
     if (validationToken) {
-      console.log('[RC RingOut Webhook] Validation request, returning validationToken');
+      this.logger.log('RC RingOut Webhook validation request');
       return { validationToken };
     }
 
@@ -131,10 +146,10 @@ export class CallsController {
     const duration = payload.duration != null ? Number(payload.duration) : undefined;
     const endTime = payload.endTime as string | undefined;
     const startTime = payload.startTime as string | undefined;
-    console.log('[RC RingOut Webhook] Event', { ringoutId, status, duration, startTime, endTime });
+    this.logger.log(`RC RingOut Webhook ringoutId=${ringoutId} status=${status}`);
 
     if (!ringoutId) {
-      console.log('[RC RingOut Webhook] Missing id/callId in payload');
+      this.logger.warn('RC RingOut Webhook missing id/callId');
       return { ok: true };
     }
 
@@ -146,13 +161,13 @@ export class CallsController {
       status === 'Busy' ||
       status === 'NoAnswer';
     if (!isEnded) {
-      console.log('[RC RingOut Webhook] Ignoring non-terminal status', status);
+      this.logger.log(`RC RingOut Webhook ignoring status=${status}`);
       return { ok: true };
     }
 
     const existing = await this.calls.findByRingCentralId(String(ringoutId));
     if (!existing) {
-      console.log('[RC RingOut Webhook] No call found for ringout id', ringoutId);
+      this.logger.warn(`RC RingOut Webhook no call for ringoutId=${ringoutId}`);
       return { ok: true };
     }
 
@@ -163,7 +178,7 @@ export class CallsController {
         : existing.startedAt
           ? Math.round((endedAt.getTime() - new Date(existing.startedAt).getTime()) / 1000)
           : undefined;
-    console.log('[RC RingOut Webhook] Updating call', { ringoutId, status, durationSeconds });
+    this.logger.log(`RC RingOut Webhook updating call ringoutId=${ringoutId} durationSeconds=${durationSeconds}`);
     await this.calls.updateByRingCentralId(String(ringoutId), {
       status: 'completed',
       endedAt,
@@ -178,6 +193,8 @@ export class CallsController {
    * Body: { event: 'call.started' | 'call.ended', callId?, userId?, organizationId?, duration? }
    */
   @Post('webhook')
+  @SkipThrottle()
+  @UseGuards(WebhookSecretGuard)
   async webhook(@Body() body: Record<string, unknown>) {
     const event = body.event as string;
     const callId = body.callId ?? body.ringcentral_call_id;
@@ -212,25 +229,18 @@ export class CallsController {
    */
   @Post('ring-out')
   @UseGuards(JwtAuthGuard)
-  async ringOut(
-    @CurrentUser() user: JWTPayload,
-    @Body() body: { to: string; from?: string },
-  ) {
+  async ringOut(@CurrentUser() user: JWTPayload, @Body() body: RingOutDto) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
-    if (!body?.to?.trim()) throw new BadRequestException('Phone number (to) is required');
-    console.log('[RC RingOut] POST /calls/ring-out', { userId: user.sub, to: body.to.trim(), from: body.from ?? '(default)' });
-    const ringOut = await this.ringCentral.makeRingOut(user.sub, body.to.trim(), body.from?.trim());
+    const to = body.to?.trim();
+    if (!to) throw new BadRequestException('Phone number (to) is required');
+    this.logger.log(`RingOut request userId=${user.sub} to=${to}`);
+    const ringOut = await this.ringCentral.makeRingOut(user.sub, to, body.from?.trim());
     const call = await this.calls.create({
       userId: user.sub,
       organizationId: user.orgId ?? null,
       ringcentralCallId: ringOut.id || null,
     });
-    console.log('[RC RingOut] Call record created', { 
-      callId: call.id, 
-      ringcentralCallId: ringOut.id, 
-      ringOutStatus: ringOut.status,
-      ringOutUri: ringOut.uri 
-    });
+    this.logger.log(`RingOut call created callId=${call.id} ringcentralCallId=${ringOut.id}`);
     return { id: call.id, ringcentralCallId: ringOut.id, status: ringOut.status };
   }
 
@@ -245,10 +255,9 @@ export class CallsController {
     if (!ringoutId?.trim()) {
       throw new BadRequestException('RingOut ID is required');
     }
-    console.log('[RC RingOut Status] Request', { userId: user.sub, ringoutId });
     const status = await this.ringCentral.getRingOutStatus(user.sub, ringoutId);
     if (!status) {
-      console.log('[RC RingOut Status] Not found or error', { userId: user.sub, ringoutId });
+      this.logger.warn(`RingOut status not found ringoutId=${ringoutId}`);
       throw new BadRequestException('RingOut call not found or access denied. The call may have expired or been cancelled.');
     }
     return status;
@@ -259,6 +268,7 @@ export class CallsController {
    * Authenticated: create a new call record when rep starts a call from the dialer.
    */
   @Post('start')
+  @HttpCode(HttpStatus.CREATED)
   @UseGuards(JwtAuthGuard)
   async start(@CurrentUser() user: JWTPayload, @Body() body: { ringcentralCallId?: string }) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
@@ -318,12 +328,12 @@ export class CallsController {
   ) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
     const call = await this.calls.findById(id);
-    if (!call) throw new UnauthorizedException('Call not found');
+    if (!call) throw new NotFoundException('Call not found');
     const canAccess =
       call.userId === user.sub ||
       user.platformRole === 'super_admin' ||
       (user.platformRole === 'admin' && user.orgId && call.organizationId === user.orgId);
-    if (!canAccess) throw new UnauthorizedException('Call not found');
+    if (!canAccess) throw new ForbiddenException('Call not found');
     const violationsSource = body.violationsSource ?? 'simulation';
     if (Array.isArray(body.violations) && body.violations.length > 0) {
       for (const v of body.violations) {
@@ -346,23 +356,41 @@ export class CallsController {
 
   /**
    * GET /calls
-   * List calls: rep = own only; admin = managed org's users; super_admin = all.
+   * List calls: rep = own only; admin = managed org's users; super_admin = all. Supports ?page=1&limit=50.
    */
   @Get()
   @UseGuards(JwtAuthGuard)
-  async list(@CurrentUser() user: JWTPayload, @Query('limit') limit?: string) {
+  async list(
+    @CurrentUser() user: JWTPayload,
+    @Query('page') pageStr?: string,
+    @Query('limit') limitStr?: string,
+  ) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
-    const lim = limit ? parseInt(limit, 10) : 50;
+    const page = Math.max(1, parseInt(pageStr ?? '1', 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(limitStr ?? '50', 10) || 50));
+    const skip = (page - 1) * limit;
     const role = user.platformRole ?? 'rep';
     if (role === 'super_admin') {
-      const calls = await this.calls.listAll(lim);
-      return this.calls.attachUserProfiles(calls);
+      const [calls, total] = await Promise.all([
+        this.calls.listAll(limit, skip),
+        this.calls.countAll(),
+      ]);
+      const data = await this.calls.attachUserProfiles(calls);
+      return { data, total, page, limit };
     }
     if (role === 'admin' && user.orgId) {
-      const calls = await this.calls.listByOrg(user.orgId, lim);
-      return this.calls.attachUserProfiles(calls);
+      const [calls, total] = await Promise.all([
+        this.calls.listByOrg(user.orgId, limit, skip),
+        this.calls.countByOrg(user.orgId),
+      ]);
+      const data = await this.calls.attachUserProfiles(calls);
+      return { data, total, page, limit };
     }
-    return this.calls.listByUser(user.sub, lim);
+    const [calls, total] = await Promise.all([
+      this.calls.listByUser(user.sub, limit, skip),
+      this.calls.countByUser(user.sub),
+    ]);
+    return { data: calls, total, page, limit };
   }
 
   /**
@@ -392,18 +420,12 @@ export class CallsController {
   ) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
     const call = await this.calls.findById(id);
-    if (!call) {
-      res.status(404).json({ error: 'Call not found' });
-      return;
-    }
+    if (!call) throw new NotFoundException('Call not found');
     const canAccess =
       call.userId === user.sub ||
       user.platformRole === 'super_admin' ||
       (user.platformRole === 'admin' && user.orgId && call.organizationId === user.orgId);
-    if (!canAccess) {
-      res.status(404).json({ error: 'Call not found' });
-      return;
-    }
+    if (!canAccess) throw new ForbiddenException('Call not found');
     if (!call.ringcentralCallId) {
       res.status(400).json({ error: 'No RingCentral call linked' });
       return;
@@ -444,12 +466,12 @@ export class CallsController {
   async get(@CurrentUser() user: JWTPayload, @Param('id') id: string) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
     const call = await this.calls.findById(id);
-    if (!call) return call;
+    if (!call) throw new NotFoundException('Call not found');
     const canAccess =
       call.userId === user.sub ||
       user.platformRole === 'super_admin' ||
       (user.platformRole === 'admin' && user.orgId && call.organizationId === user.orgId);
-    if (!canAccess) return null;
+    if (!canAccess) throw new ForbiddenException('Call not found');
     // Run compliance evaluation on saved transcripts for ended call view
     const repTranscript = (call.transcripts ?? [])
       .filter((t) => t.speaker === 'rep')
