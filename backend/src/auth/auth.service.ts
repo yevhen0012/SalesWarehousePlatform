@@ -375,7 +375,8 @@ export class AuthService {
     let userId: string | null = null;
     const updated = await this.prisma.user.updateMany({
       where: { supabaseUserId },
-      data: { passwordHash },
+      // A valid Supabase recovery session proves inbox access, so keep local verification in sync.
+      data: { passwordHash, emailVerified: true },
     });
     if (updated.count > 0) {
       const u = await this.prisma.user.findFirst({
@@ -392,7 +393,7 @@ export class AuthService {
       if (byEmail) {
         await this.prisma.user.update({
           where: { id: byEmail.id },
-          data: { passwordHash, supabaseUserId },
+          data: { passwordHash, supabaseUserId, emailVerified: true },
         });
         userId = byEmail.id;
       }
@@ -453,6 +454,13 @@ export class AuthService {
     if (!data?.session?.access_token) {
       return { error: 'Verification failed. No session returned.', status: 400 };
     }
+    await this.prisma.user.updateMany({
+      where: { email: normalizedEmail },
+      data: {
+        emailVerified: true,
+        ...(data.user?.id ? { supabaseUserId: data.user.id } : {}),
+      },
+    });
     if (data.user?.id) {
       await this.prisma.user.updateMany({
         where: { supabaseUserId: data.user.id },
