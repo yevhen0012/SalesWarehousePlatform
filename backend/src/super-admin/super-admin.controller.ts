@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Body,
+  Query,
   UseGuards,
   BadRequestException,
 } from '@nestjs/common';
@@ -22,11 +23,19 @@ export class SuperAdminController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get('organizations')
-  async listOrganizations() {
-    const orgs = await this.prisma.organization.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 500,
-      select: {
+  async listOrganizations(
+    @Query('page') pageStr?: string,
+    @Query('limit') limitStr?: string,
+  ) {
+    const page = Math.max(1, parseInt(pageStr ?? '1', 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(limitStr ?? '50', 10) || 50));
+    const skip = (page - 1) * limit;
+    const [orgs, total] = await Promise.all([
+      this.prisma.organization.findMany({
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit,
+        select: {
         id: true,
         name: true,
         slug: true,
@@ -35,7 +44,9 @@ export class SuperAdminController {
         createdAt: true,
         _count: { select: { profiles: true, members: true } },
       },
-    });
+    }),
+      this.prisma.organization.count(),
+    ]);
     type OrgWithCount = { id: string; name: string; slug: string; industry: string | null; companySize: string | null; createdAt: Date; _count: { profiles: number; members: number } };
     return {
       organizations: (orgs as OrgWithCount[]).map((o: OrgWithCount) => ({
@@ -48,15 +59,26 @@ export class SuperAdminController {
         user_count: o._count.profiles,
         member_count: o._count.members,
       })),
+      total,
+      page,
+      limit,
     };
   }
 
   @Get('users')
-  async listUsers() {
-    const profiles = await this.prisma.profile.findMany({
-      orderBy: { updatedAt: 'desc' },
-      take: 500,
-      select: {
+  async listUsers(
+    @Query('page') pageStr?: string,
+    @Query('limit') limitStr?: string,
+  ) {
+    const page = Math.max(1, parseInt(pageStr ?? '1', 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(limitStr ?? '50', 10) || 50));
+    const skip = (page - 1) * limit;
+    const [profiles, total] = await Promise.all([
+      this.prisma.profile.findMany({
+        orderBy: { updatedAt: 'desc' },
+        skip,
+        take: limit,
+        select: {
         id: true,
         email: true,
         fullName: true,
@@ -64,7 +86,9 @@ export class SuperAdminController {
         organizationId: true,
         organization: { select: { id: true, name: true, slug: true } },
       },
-    });
+    }),
+      this.prisma.profile.count(),
+    ]);
     type ProfileWithOrg = { id: string; email: string | null; fullName: string | null; platformRole: string; organizationId: string | null; organization: { id: string; name: string; slug: string } | null };
     return {
       users: (profiles as ProfileWithOrg[]).map((p: ProfileWithOrg) => ({
@@ -77,6 +101,9 @@ export class SuperAdminController {
           ? { id: p.organization.id, name: p.organization.name, slug: p.organization.slug }
           : undefined,
       })),
+      total,
+      page,
+      limit,
     };
   }
 

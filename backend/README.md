@@ -50,31 +50,100 @@ Node.js backend with **NestJS**, TypeScript, WebSocket (ws), and **Supabase (hos
 
 ## API
 
+### Auth
+
 | Method | Path | Body | Description |
 |--------|------|------|-------------|
 | POST | `/auth/signup` | `{ email, password, confirmPassword }` | Sign up |
 | POST | `/auth/login` | `{ email, password }` | Login |
-| POST | `/auth/forgot-password` | `{ email }` | Stub; frontend uses Supabase reset |
+| POST | `/auth/forgot-password` | `{ email }` | Send password reset via Supabase Auth (uses `resetPasswordForEmail`) |
 | POST | `/auth/supabase-session` | `{ access_token }` | Exchange Supabase token for app JWT |
 | POST | `/auth/supabase-update-password` | `{ access_token, password }` | Sync password after Supabase recovery |
 | POST | `/auth/verify-email` | `{ email, code }` | Verify Supabase Auth OTP (6-digit from email) |
 | POST | `/auth/resend-verification` | `{ email }` | Resend Supabase OTP email |
 | GET | `/auth/google` | — | Redirect to Google OAuth |
-| GET | `/auth/google/callback` | — | OAuth callback |
-| GET | `/auth/google/redirect-uri` | — | Get redirect URI for Google Console |
+| GET | `/auth/google/callback` | — | OAuth callback (backend; redirects to frontend with `?code=`) |
+| POST | `/auth/google/exchange` | `{ code }` | Exchange short-lived code for JWT (no token in URL) |
+| GET | `/auth/google/redirect-uri` | — | Get redirect URI for Google Console (auth required) |
 | POST | `/auth/ringcentral` | — | Get RingCentral auth URL (auth required) |
 | GET | `/auth/ringcentral/callback` | — | RingCentral OAuth callback |
-| GET | `/auth/ringcentral/redirect-uri` | — | Get redirect URI for RingCentral |
-| GET | `/auth/ringcentral/status` | — | Check if RingCentral linked (auth required) |
-| DELETE | `/auth/ringcentral` | — | Disconnect RingCentral (auth required) |
-| GET | `/integrations/ringcentral/auth` | `?state=JWT` | Server redirect to RingCentral OAuth |
-| GET | `/integrations/ringcentral/init` | — | Get init URL for redirect flow (auth required) |
-| GET | `/integrations/ringcentral/status` | — | Connection status `{ connected, expiresAt }` (auth required) |
-| GET | `/health` | — | Health check |
-| GET | `/db-check` | — | Database connection and tables |
-| GET | `/me` | Header: `Authorization: Bearer <token>` | Current user and orgs |
-| GET / POST / PATCH / DELETE | `/orgs` | — | List/create orgs; members CRUD (see org routes) |
-| GET / PATCH | `/admin/users` | — | List users / set platform role (super_admin only) |
+| GET | `/auth/ws-token` | — | Short-lived JWT for WebSocket (auth required) |
+
+### Integrations (RingCentral)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/integrations/ringcentral/auth` | `?state=JWT` — Server redirect to RingCentral OAuth |
+| GET | `/integrations/ringcentral/init` | Get init URL for redirect flow (auth required) |
+| GET | `/integrations/ringcentral/status` | `{ connected, expiresAt }` (auth required) |
+| GET | `/integrations/ringcentral/redirect-uri` | Get callback URL (auth required) |
+| GET | `/integrations/ringcentral/sip-provision` | SIP provision for Web Phone (auth required) |
+| DELETE | `/integrations/ringcentral` | Disconnect RingCentral (auth required) |
+
+### Health & DB
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/health` | Health check |
+| GET | `/db-check` | Database connection and tables (super_admin only) |
+
+### Me & Orgs
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/me` | Current user and orgs (cookie or Bearer) |
+| GET / POST / PATCH / DELETE | `/orgs` | List/create orgs; members CRUD |
+
+### Admin
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/admin/users` | List users (admin/super_admin) |
+| PATCH | `/admin/users/:id/platform-role` | Set platform role (super_admin) |
+| POST | `/admin/invite-user` | Invite user by email |
+| GET / POST | `/admin/permissions` | List/create permissions |
+| GET / POST | `/admin/roles` | List/create roles |
+
+### Super Admin
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/super-admin/organizations` | List all orgs |
+| GET | `/super-admin/users` | List all users |
+
+### Calls
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/calls` | List calls (paginated; ?page=1&limit=50) |
+| GET | `/calls/stats/today` | Today's goals for current user |
+| GET | `/calls/:id` | Get call with transcripts, violations |
+| PATCH | `/calls/:id` | Update disposition, notes, violations |
+| POST | `/calls/start` | Start call (body: ringcentralCallId, etc.) |
+| POST | `/calls/ring-out` | Ring-out (body: to, from?, etc.) |
+| GET | `/calls/:id/recording` | Stream RingCentral recording |
+| POST | `/calls/webhook/ringcentral` | RingCentral telephony webhook (X-Webhook-Secret in prod) |
+| POST | `/calls/webhook/ringcentral/ringout` | RingCentral RingOut webhook |
+| POST | `/calls/webhook` | Legacy webhook (X-Webhook-Secret in prod) |
+
+### Compliance
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/compliance/rules` | List org compliance rules |
+| POST | `/compliance/rules` | Create rule |
+| PATCH | `/compliance/rules/:id` | Update rule |
+| DELETE | `/compliance/rules/:id` | Delete rule |
+| GET | `/compliance/violations` | List violations (callId, etc.) |
+| POST | `/compliance/simulate` | Simulate compliance on text |
+
+### Settings
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET / PATCH | `/settings/profile` | Current user profile |
+| GET / PATCH | `/settings/notifications` | Notification preferences |
+| GET / PATCH | `/settings/organization` | Organization settings |
 
 ## WebSocket
 
@@ -85,7 +154,9 @@ Node.js backend with **NestJS**, TypeScript, WebSocket (ws), and **Supabase (hos
 
 ## Database
 
-Supabase (hosted PostgreSQL). **Migrations are managed by Prisma** (`prisma/schema.prisma` and `prisma/migrations/`). Tables: `users`, `profiles`, `organizations`, `organization_members`, `ringcentral_tokens`. Verify with `GET /db-check`.
+Supabase (hosted PostgreSQL). **Migrations are managed by Prisma** (`prisma/schema.prisma` and `prisma/migrations/`). Verify with `GET /db-check` (super_admin only).
+
+**Tables:** `users`, `profiles`, `organizations`, `organization_members`, `permissions`, `roles`, `role_permissions`, `invitations`, `user_notification_settings`, `org_compliance_settings`, `org_quality_settings`, `ringcentral_tokens`, `calls`, `transcripts`, `compliance_rules`, `violations`, `compliance_alerts`, `call_assistant_logs`.
 
 **User roles and orgs** are read and written only through **Prisma** (not the Supabase client). So platform role (`profiles.platform_role`) and org membership (`organization_members`) stay in sync with the schema. Run `npx prisma migrate deploy` (or `npm run db:migrate:deploy`) once so the tables exist; after that you do not need to change the database schema for roles and orgs.
 
@@ -95,6 +166,6 @@ Supabase (hosted PostgreSQL). **Migrations are managed by Prisma** (`prisma/sche
 
 **OAU-109 "Redirect URIs do not match"** — The `RINGCENTRAL_CALLBACK_URL` in `.env` must match *exactly* what’s in RingCentral Developer Portal → your app → Auth → Redirect URI.
 
-- Call `GET /auth/ringcentral/redirect-uri` to see the exact value your backend uses.
+- Call `GET /integrations/ringcentral/redirect-uri` (auth required) to see the exact value your backend uses.
 - Add that value to RingCentral (and remove any old/wrong URIs).
 - Protocol, host, port, and path must all match (no trailing slash unless used consistently).

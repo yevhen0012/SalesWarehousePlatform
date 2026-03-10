@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Delete,
   Query,
   Res,
   UseGuards,
@@ -11,11 +12,12 @@ import { Response } from 'express';
 import { JwtService } from '@nestjs/jwt';
 import { AuthService } from '../auth/auth.service';
 import { RingCentralService } from '../config/ringcentral.service';
-import { SupabaseService } from '../config/supabase.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/user.decorator';
 import { JWTPayload } from '../common/types';
 import { env } from '../config/env';
+import { Logger } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
 
 /**
  * RingCentral integration endpoints.
@@ -23,11 +25,13 @@ import { env } from '../config/env';
  */
 @Controller('integrations/ringcentral')
 export class IntegrationsController {
+  private readonly logger = new Logger(IntegrationsController.name);
+
   constructor(
     private readonly authService: AuthService,
     private readonly jwtService: JwtService,
     private readonly ringCentral: RingCentralService,
-    private readonly supabase: SupabaseService,
+    private readonly prisma: PrismaService,
   ) {}
 
   /**
@@ -71,7 +75,7 @@ export class IntegrationsController {
   @UseGuards(JwtAuthGuard)
   async init(@CurrentUser() user: JWTPayload) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
-    console.log('[RC Connect] Init requested', { userId: user.sub });
+    this.logger.log(`RC Init requested userId=${user.sub}`);
     if (!this.ringCentral.isConfigured()) {
       const missing = this.ringCentral.getMissingEnv();
       throw new ServiceUnavailableException(
@@ -79,7 +83,7 @@ export class IntegrationsController {
       );
     }
     const { url } = this.authService.getRingCentralInitUrl(user.sub);
-    console.log('[RC Connect] Redirect URL generated');
+    this.logger.log('RC Init redirect URL generated');
     return { url };
   }
 
@@ -104,28 +108,43 @@ export class IntegrationsController {
   }
 
   /**
+   * GET /integrations/ringcentral/redirect-uri
+   * Returns the RingCentral OAuth callback URL. Protected so config is not exposed to unauthenticated users.
+   */
+  @Get('redirect-uri')
+  @UseGuards(JwtAuthGuard)
+  redirectUri() {
+    return {
+      redirect_uri: env.ringcentralCallbackUrl,
+      message: 'Add this EXACT value in RingCentral Developer Portal → your app → Auth → Redirect URI.',
+    };
+  }
+
+  /**
    * GET /integrations/ringcentral/status
-   * Returns { connected, expiresAt }. Matches architecture doc.
+   * Returns { connected, expiresAt }. Uses Prisma (tokens stored encrypted).
    */
   @Get('status')
   @UseGuards(JwtAuthGuard)
   async status(@CurrentUser() user: JWTPayload) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
-    const { data, error } = await this.supabase
-      .getClient()
-      .from('ringcentral_tokens')
-      .select('id, expires_at, access_token')
-      .eq('user_id', user.sub)
-      .single();
-    if (error) {
-      console.log('[RC Status] Token lookup failed', error.message);
-      return { connected: false, expiresAt: null };
-    }
-    const hasToken = !!(data?.access_token && String(data.access_token).trim());
-    const connected = !!data && hasToken;
-    if (!connected && data) {
-      console.log('[RC Status] Row exists but access_token missing or empty');
-    }
-    return { connected, expiresAt: data?.expires_at ?? null };
+    const row = await this.prisma.ringcentralToken.findUnique({
+      where: { userId: user.sub },
+      select: { expiresAt: true, accessToken: true },
+    });
+    const connected = !!(row?.accessToken && String(row.accessToken).trim());
+    return { connected, expiresAt: row?.expiresAt ?? null };
+  }
+
+  /**
+   * DELETE /integrations/ringcentral
+   * Disconnect RingCentral (remove stored tokens).
+   */
+  @Delete()
+  @UseGuards(JwtAuthGuard)
+  async disconnect(@CurrentUser() user: JWTPayload) {
+    if (!user?.sub) throw new UnauthorizedException('Authentication required');
+    await this.prisma.ringcentralToken.deleteMany({ where: { userId: user.sub } });
+    return { ok: true, message: 'RingCentral disconnected' };
   }
 }

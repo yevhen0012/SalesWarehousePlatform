@@ -2,6 +2,7 @@ import { Global, Module } from '@nestjs/common';
 import { ConfigModule as NestConfigModule } from '@nestjs/config';
 import { SupabaseService } from './supabase.service';
 import { RingCentralService } from './ringcentral.service';
+import { TokenEncryptionService } from './token-encryption.service';
 
 @Global()
 @Module({
@@ -11,7 +12,7 @@ import { RingCentralService } from './ringcentral.service';
       envFilePath: '.env',
     }),
   ],
-  providers: [SupabaseService, RingCentralService],
-  exports: [SupabaseService, RingCentralService],
+  providers: [SupabaseService, RingCentralService, TokenEncryptionService],
+  exports: [SupabaseService, RingCentralService, TokenEncryptionService],
 })
 export class ConfigModule {}

@@ -88,6 +88,8 @@ model Profile {
   updatedAt      DateTime     @updatedAt @map("updated_at")
   user           User         @relation(fields: [id], references: [id], onDelete: Cascade)
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  @@index([email])
+  @@index([platformRole])
   @@map("profiles")
 }
 
@@ -215,6 +217,7 @@ model Call {
   violations         Violation[]
   complianceAlerts   ComplianceAlert[]
   assistantLogs      CallAssistantLog[]
+  @@index([status, endedAt])
   @@index([userId])
   @@index([organizationId])
   @@index([ringcentralCallId])

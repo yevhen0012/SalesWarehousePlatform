@@ -1,15 +1,20 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { SDK } from '@ringcentral/sdk';
 import { env } from './env';
 import { SupabaseService } from './supabase.service';
+import { TokenEncryptionService } from './token-encryption.service';
 
 const TOKEN_EXPIRY_BUFFER_MS = 5 * 60 * 1000;
 
 @Injectable()
 export class RingCentralService {
+  private readonly logger = new Logger(RingCentralService.name);
   private sdk: SDK | null = null;
 
-  constructor(private readonly supabase: SupabaseService) {}
+  constructor(
+    private readonly supabase: SupabaseService,
+    private readonly tokenEncryption: TokenEncryptionService,
+  ) {}
 
   getSDK(): SDK {
     if (!this.sdk) {
@@ -50,10 +55,12 @@ export class RingCentralService {
       .single();
     if (error) return null;
     if (!row?.access_token || !row?.refresh_token) return null;
+    const accessToken = this.tokenEncryption.decrypt(row.access_token);
+    const refreshToken = this.tokenEncryption.decrypt(row.refresh_token);
     const expiresAt = new Date(row.expires_at).getTime();
     const now = Date.now();
     if (expiresAt - now > TOKEN_EXPIRY_BUFFER_MS) {
-      return row.access_token;
+      return accessToken;
     }
     const base = env.ringcentralServer.replace(/\/$/, '');
     const res = await fetch(`${base}/restapi/oauth/token`, {
@@ -61,32 +68,38 @@ export class RingCentralService {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         grant_type: 'refresh_token',
-        refresh_token: row.refresh_token,
+        refresh_token: refreshToken,
         client_id: env.ringcentralClientId,
         client_secret: env.ringcentralClientSecret,
       }).toString(),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({})) as { error_description?: string };
+      if (res.status === 400 && /invalid|expired|revoked/i.test(body.error_description ?? '')) {
+        await supabase.from('ringcentral_tokens').delete().eq('user_id', userId);
+      }
+      return null;
+    }
     const data = (await res.json()) as {
       access_token?: string;
       refresh_token?: string;
       expires_in?: number;
     };
     const newExpiresAt = new Date(now + (data.expires_in ?? 3600) * 1000).toISOString();
-    const { error: upsertError } = await supabase.from('ringcentral_tokens').upsert(
+    const toStoreAccess = data.access_token ? this.tokenEncryption.encrypt(data.access_token) : row.access_token;
+    const toStoreRefresh = (data.refresh_token ?? refreshToken);
+    const toStoreRefreshEnc = toStoreRefresh ? this.tokenEncryption.encrypt(toStoreRefresh) : row.refresh_token;
+    await supabase.from('ringcentral_tokens').upsert(
       {
         user_id: userId,
-        access_token: data.access_token,
-        refresh_token: data.refresh_token ?? row.refresh_token,
+        access_token: toStoreAccess,
+        refresh_token: toStoreRefreshEnc,
         expires_at: newExpiresAt,
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'user_id' },
     );
-    if (upsertError) {
-      // Ignore upsert errors
-    }
-    return data.access_token ?? null;
+    return data.access_token ?? accessToken;
   }
 
   /**
@@ -101,18 +114,25 @@ export class RingCentralService {
       .eq('user_id', userId)
       .single();
     if (error || !row?.refresh_token) return null;
+    const refreshToken = this.tokenEncryption.decrypt(row.refresh_token);
     const base = env.ringcentralServer.replace(/\/$/, '');
     const res = await fetch(`${base}/restapi/oauth/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         grant_type: 'refresh_token',
-        refresh_token: row.refresh_token,
+        refresh_token: refreshToken,
         client_id: env.ringcentralClientId,
         client_secret: env.ringcentralClientSecret,
       }).toString(),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({})) as { error_description?: string };
+      if (res.status === 400 && /invalid|expired|revoked/i.test(body.error_description ?? '')) {
+        await supabase.from('ringcentral_tokens').delete().eq('user_id', userId);
+      }
+      return null;
+    }
     const data = (await res.json()) as {
       access_token?: string;
       refresh_token?: string;
@@ -120,11 +140,12 @@ export class RingCentralService {
     };
     const now = Date.now();
     const newExpiresAt = new Date(now + (data.expires_in ?? 3600) * 1000).toISOString();
+    const toStoreRefresh = data.refresh_token ?? refreshToken;
     await supabase.from('ringcentral_tokens').upsert(
       {
         user_id: userId,
-        access_token: data.access_token,
-        refresh_token: data.refresh_token ?? row.refresh_token,
+        access_token: data.access_token ? this.tokenEncryption.encrypt(data.access_token) : undefined,
+        refresh_token: this.tokenEncryption.encrypt(toStoreRefresh),
         expires_at: newExpiresAt,
         updated_at: new Date().toISOString(),
       },
@@ -159,7 +180,7 @@ export class RingCentralService {
     });
     if (!res.ok) {
       const text = await res.text();
-      console.log('[RC SipProvision] Failed', res.status, text?.slice(0, 200));
+      this.logger.warn(`SipProvision failed: ${res.status} ${text?.slice(0, 200) ?? ''}`);
       if (res.status === 403) {
         return {
           error:
@@ -249,25 +270,25 @@ export class RingCentralService {
     to: string,
     fromNumber?: string,
   ): Promise<{ id: string; status: string; uri?: string }> {
-    console.log('[RC RingOut] makeRingOut start', { userId, to, from: fromNumber ?? '(auto)' });
+    this.logger.log(`RingOut start userId=${userId} to=${to} from=${fromNumber ?? '(auto)'}`);
     let token = await this.getValidAccessToken(userId);
     if (!token) {
-      console.log('[RC RingOut] No valid token');
+      this.logger.warn('RingOut: no valid token');
       throw new Error('RingCentral not connected or token expired. Please reconnect.');
     }
     let from = fromNumber?.trim();
     if (!from) {
       const numbers = await this.getExtensionPhoneNumbers(userId);
       from = numbers[0];
-      console.log('[RC RingOut] Using extension default from:', from);
+      this.logger.log(`RingOut using extension default from: ${from}`);
     }
     if (!from) {
-      console.log('[RC RingOut] No from number found');
+      this.logger.warn('RingOut: no from number found');
       throw new Error('No RingCentral phone number found for your extension. Add a number in RingCentral Admin.');
     }
     const toE164 = this.normalizeToE164(to);
     const fromE164 = from.startsWith('+') ? from : this.normalizeToE164(from);
-    console.log('[RC RingOut] E.164', { from: fromE164, to: toE164 });
+    this.logger.debug(`RingOut E.164 from=${fromE164} to=${toE164}`);
     const base = env.ringcentralServer.replace(/\/$/, '');
     const url = `${base}/restapi/v1.0/account/~/extension/~/ring-out`;
     const body = JSON.stringify({
@@ -288,7 +309,7 @@ export class RingCentralService {
 
     let res = await doRequest(token);
     if (res.status === 401) {
-      console.log('[RC RingOut] 401, refreshing token and retrying');
+      this.logger.log('RingOut 401, refreshing token and retrying');
       const newToken = await this.forceRefreshAccessToken(userId);
       if (newToken) {
         res = await doRequest(newToken);
@@ -296,7 +317,7 @@ export class RingCentralService {
     }
     if (!res.ok) {
       const text = await res.text();
-      console.log('[RC RingOut] RingCentral API error', res.status, text?.slice(0, 300));
+      this.logger.warn(`RingOut API error: ${res.status} ${text?.slice(0, 300) ?? ''}`);
       let errMsg = `RingOut failed (${res.status})`;
       try {
         const json = JSON.parse(text) as { message?: string; error_description?: string };
@@ -330,7 +351,7 @@ export class RingCentralService {
       status: data.status ?? data.callStatus ?? 'Unknown',
       uri: data.uri,
     };
-    console.log('[RC RingOut] Success', result);
+    this.logger.log(`RingOut success id=${result.id} status=${result.status}`);
     return result;
   }
 
@@ -339,17 +360,17 @@ export class RingCentralService {
    */
   async getExtensionId(accessToken: string): Promise<string | null> {
     const base = env.ringcentralServer.replace(/\/$/, '');
-    console.log('[RC] getExtensionId: fetching extension');
+    this.logger.debug('getExtensionId: fetching extension');
     const res = await fetch(`${base}/restapi/v1.0/account/~/extension/~`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     if (!res.ok) {
-      console.log('[RC] getExtensionId: failed', res.status);
+      this.logger.warn(`getExtensionId failed: ${res.status}`);
       return null;
     }
     const data = (await res.json()) as { id?: string };
     const id = data.id ? String(data.id) : null;
-    console.log('[RC] getExtensionId: extension id', id);
+    this.logger.debug(`getExtensionId: extension id=${id}`);
     return id;
   }
 
@@ -374,18 +395,18 @@ export class RingCentralService {
   async createTelephonySubscription(userId: string): Promise<{ subscriptionId: string; expiresAt: Date } | null> {
     // Skip webhook subscriptions in development to avoid localhost reachability issues
     if (env.nodeEnv === 'development') {
-      console.log('[RC] createTelephonySubscription: skipped in development mode (webhooks not reachable on localhost)');
+      this.logger.log('createTelephonySubscription: skipped in development (webhooks not reachable on localhost)');
       return null;
     }
 
     const token = await this.getValidAccessToken(userId);
     if (!token) {
-      console.log('[RC] createTelephonySubscription: no token for user', userId);
+      this.logger.warn(`createTelephonySubscription: no token for user ${userId}`);
       return null;
     }
     const base = env.ringcentralServer.replace(/\/$/, '');
     const webhookUrl = (env.apiBaseUrl || `http://localhost:${process.env.PORT || '3001'}`).replace(/\/+$/, '') + '/calls/webhook/ringcentral';
-    console.log('[RC] createTelephonySubscription: creating subscription', { userId, webhookUrl });
+    this.logger.log(`createTelephonySubscription: creating subscription userId=${userId} webhookUrl=${webhookUrl}`);
     const res = await fetch(`${base}/restapi/v1.0/subscription`, {
       method: 'POST',
       headers: {
@@ -402,14 +423,14 @@ export class RingCentralService {
     });
     if (!res.ok) {
       const text = await res.text();
-      console.log('[RC] createTelephonySubscription: failed', res.status, text?.slice(0, 200));
+      this.logger.warn(`createTelephonySubscription failed: ${res.status} ${text?.slice(0, 200) ?? ''}`);
       return null;
     }
     const data = (await res.json()) as { id?: string; expiresIn?: number };
     const subscriptionId = data.id ? String(data.id) : null;
     const expiresIn = data.expiresIn ?? 604800; // 7 days default
     if (!subscriptionId) {
-      console.log('[RC] createTelephonySubscription: no subscription id in response');
+      this.logger.warn('createTelephonySubscription: no subscription id in response');
       return null;
     }
     const expiresAt = new Date(Date.now() + expiresIn * 1000);
@@ -422,7 +443,7 @@ export class RingCentralService {
         updated_at: new Date().toISOString(),
       })
       .eq('user_id', userId);
-    console.log('[RC] createTelephonySubscription: done', { subscriptionId, expiresAt: expiresAt.toISOString() });
+    this.logger.log(`createTelephonySubscription done subscriptionId=${subscriptionId} expiresAt=${expiresAt.toISOString()}`);
     return { subscriptionId, expiresAt };
   }
 
@@ -433,18 +454,18 @@ export class RingCentralService {
   async createRingOutSubscription(userId: string): Promise<{ subscriptionId: string; expiresAt: Date } | null> {
     // Skip webhook subscriptions in development to avoid localhost reachability issues
     if (env.nodeEnv === 'development') {
-      console.log('[RC] createRingOutSubscription: skipped in development mode (webhooks not reachable on localhost)');
+      this.logger.log('createRingOutSubscription: skipped in development (webhooks not reachable on localhost)');
       return null;
     }
 
     const token = await this.getValidAccessToken(userId);
     if (!token) {
-      console.log('[RC] createRingOutSubscription: no token for user', userId);
+      this.logger.warn(`createRingOutSubscription: no token for user ${userId}`);
       return null;
     }
     const base = env.ringcentralServer.replace(/\/$/, '');
     const webhookUrl = (env.apiBaseUrl || `http://localhost:${process.env.PORT || '3001'}`).replace(/\/+$/, '') + '/calls/webhook/ringcentral/ringout';
-    console.log('[RC] createRingOutSubscription: creating subscription', { userId, webhookUrl });
+    this.logger.log(`createRingOutSubscription: creating subscription userId=${userId} webhookUrl=${webhookUrl}`);
     const res = await fetch(`${base}/restapi/v1.0/subscription`, {
       method: 'POST',
       headers: {
@@ -461,18 +482,18 @@ export class RingCentralService {
     });
     if (!res.ok) {
       const text = await res.text();
-      console.log('[RC] createRingOutSubscription: failed', res.status, text?.slice(0, 200));
+      this.logger.warn(`createRingOutSubscription failed: ${res.status} ${text?.slice(0, 200) ?? ''}`);
       return null;
     }
     const data = (await res.json()) as { id?: string; expiresIn?: number };
     const subscriptionId = data.id ? String(data.id) : null;
     const expiresIn = data.expiresIn ?? 604800;
     if (!subscriptionId) {
-      console.log('[RC] createRingOutSubscription: no subscription id in response');
+      this.logger.warn('createRingOutSubscription: no subscription id in response');
       return null;
     }
     const expiresAt = new Date(Date.now() + expiresIn * 1000);
-    console.log('[RC] createRingOutSubscription: done', { subscriptionId, expiresAt: expiresAt.toISOString() });
+    this.logger.log(`createRingOutSubscription done subscriptionId=${subscriptionId} expiresAt=${expiresAt.toISOString()}`);
     return { subscriptionId, expiresAt };
   }
 
@@ -484,25 +505,20 @@ export class RingCentralService {
     userId: string,
     ringoutId: string,
   ): Promise<{ id: string; status: string; from?: { phoneNumber?: string }; to?: { phoneNumber?: string } } | null> {
-    console.log('[RC RingOut] Getting status', { userId, ringoutId });
+    this.logger.debug(`getRingOutStatus userId=${userId} ringoutId=${ringoutId}`);
     const token = await this.getValidAccessToken(userId);
     if (!token) {
-      console.log('[RC RingOut] No valid token for user', userId);
+      this.logger.warn(`getRingOutStatus: no valid token for user ${userId}`);
       return null;
     }
     const base = env.ringcentralServer.replace(/\/$/, '');
     const url = `${base}/restapi/v1.0/account/~/extension/~/ring-out/${encodeURIComponent(ringoutId)}`;
-    console.log('[RC RingOut] Status request URL', url);
     const res = await fetch(url, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!res.ok) {
       const errorText = await res.text();
-      console.log('[RC RingOut] Status request failed', { 
-        status: res.status, 
-        ringoutId, 
-        error: errorText.slice(0, 200) 
-      });
+      this.logger.warn(`getRingOutStatus failed: ${res.status} ringoutId=${ringoutId} error=${errorText.slice(0, 200)}`);
       return null;
     }
     const data = (await res.json()) as {
@@ -517,7 +533,7 @@ export class RingCentralService {
       from: data.from,
       to: data.to,
     };
-    console.log('[RC RingOut] Status retrieved', result);
+    this.logger.debug(`getRingOutStatus retrieved id=${result.id} status=${result.status}`);
     return result;
   }
 

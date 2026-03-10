@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { LogoBadge } from "@/components/auth/LogoBadge";
 import { validatePassword, validateConfirmPassword } from "@/lib/validation";
-import { api } from "@/lib/api";
+import { api, setToken, notifyLoginSuccess } from "@/lib/api";
 
 type ResetStatus = "loading" | "ready" | "invalid_link" | "success";
 
@@ -26,8 +26,12 @@ export default function ResetPasswordPage() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const hashParams = new URLSearchParams(window.location.hash.slice(1));
-    const token = hashParams.get("access_token");
-    const type = hashParams.get("type");
+    const queryParams = new URLSearchParams(window.location.search);
+    const token =
+      hashParams.get("access_token") ??
+      queryParams.get("access_token");
+    const type =
+      hashParams.get("type") ?? queryParams.get("type");
     if (token && type === "recovery") {
       setAccessToken(token);
       setStatus("ready");
@@ -53,13 +57,17 @@ export default function ResetPasswordPage() {
 
     setLoading(true);
     try {
-      await api.supabaseUpdatePassword(accessToken, password);
+      const result = await api.supabaseUpdatePassword(accessToken, password);
       setStatus("success");
-      toast.success("Password updated. Sign in with your new password.");
+      toast.success("Password updated. Taking you to the dashboard…");
+      if (result.token) {
+        setToken(result.token);
+        notifyLoginSuccess();
+      }
       setTimeout(() => {
-        router.replace("/login");
+        router.replace("/dashboard");
         router.refresh();
-      }, 2000);
+      }, 1500);
     } catch (err) {
       toast.error((err as { message?: string })?.message ?? "Failed to update password");
       setErrors((prev) => ({ ...prev, password: "Update failed" }));
@@ -111,7 +119,7 @@ export default function ResetPasswordPage() {
             <CheckCircle2 className="h-16 w-16 text-emerald-500" />
           </div>
           <h1 className="text-2xl font-bold text-black">Password updated</h1>
-          <p className="text-gray-600">Redirecting you to sign in…</p>
+          <p className="text-gray-600">Taking you to the dashboard…</p>
         </div>
       </AuthCard>
     );

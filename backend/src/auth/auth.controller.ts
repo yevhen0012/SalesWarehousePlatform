@@ -1,3 +1,4 @@
+import * as crypto from 'crypto';
 import {
   Controller,
   Post,
@@ -9,9 +10,11 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Logger,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
 import { AuthGuard } from '@nestjs/passport';
 import { JwtService } from '@nestjs/jwt';
@@ -20,52 +23,51 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/user.decorator';
 import { RingCentralService } from '../config/ringcentral.service';
 import { SupabaseService } from '../config/supabase.service';
+import { TokenEncryptionService } from '../config/token-encryption.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { env } from '../config/env';
 import { setAuthCookie, clearAuthCookie } from './auth-cookie';
 import { PassportUser } from './strategies/google.strategy';
 import { JWTPayload } from '../common/types';
+import { SignupDto } from './dto/signup.dto';
+import { LoginDto } from './dto/login.dto';
+
+/** Short-lived codes for Google OAuth exchange (avoid passing JWT in URL). TTL 60s. */
+const GOOGLE_CODE_TTL_MS = 60_000;
+const googleCodeStore = new Map<
+  string,
+  { token: string; user: object; expiresAt: number }
+>();
 
 @Controller('auth')
 export class AuthController {
+  private readonly logger = new Logger(AuthController.name);
+
   constructor(
     private readonly authService: AuthService,
     private readonly jwtService: JwtService,
     private readonly ringCentral: RingCentralService,
     private readonly supabase: SupabaseService,
+    private readonly tokenEncryption: TokenEncryptionService,
+    private readonly prisma: PrismaService,
   ) {}
 
   @Post('signup')
-  async signup(
-    @Body('email') email: string,
-    @Body('password') password: string,
-    @Body('confirmPassword') confirmPassword: string,
-    @Res() res: Response,
-  ) {
-    if (!email || !password || !confirmPassword) {
-      return res.status(400).json({ error: 'Email, password and confirm password are required' });
-    }
-    if (password !== confirmPassword) {
+  @Throttle({ short: { limit: 3, ttl: 60000 } })
+  async signup(@Body() dto: SignupDto, @Res() res: Response) {
+    if (dto.password !== dto.confirmPassword) {
       return res.status(400).json({ error: 'Password and confirm password do not match' });
     }
-    if (password.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters' });
-    }
-    const result = await this.authService.signup(email, password, confirmPassword);
+    const result = await this.authService.signup(dto.email, dto.password, dto.confirmPassword);
     return res.status(result.status as number).json(
       'error' in result ? { error: result.error } : { message: result.message, user: result.user },
     );
   }
 
   @Post('login')
-  async login(
-    @Body('email') email: string,
-    @Body('password') password: string,
-    @Res() res: Response,
-  ) {
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Email and password are required' });
-    }
-    const result = await this.authService.login(email, password);
+  @Throttle({ short: { limit: 5, ttl: 60000 } })
+  async login(@Body() dto: LoginDto, @Res() res: Response) {
+    const result = await this.authService.login(dto.email, dto.password);
     if ('token' in result && result.token) {
       setAuthCookie(res, result.token);
     }
@@ -83,14 +85,15 @@ export class AuthController {
 
   @Get('ws-token')
   @UseGuards(JwtAuthGuard)
-  wsToken(@CurrentUser() user: JWTPayload) {
+  async wsToken(@CurrentUser() user: JWTPayload) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
+    const profile = await this.authService.getProfileForWsToken(user.sub);
     const token = this.jwtService.sign(
       {
         sub: user.sub,
-        email: user.email,
-        orgId: user.orgId ?? null,
-        platformRole: user.platformRole ?? null,
+        email: profile.email,
+        orgId: profile.orgId ?? null,
+        platformRole: profile.platformRole ?? null,
       },
       { secret: env.sessionSecret, expiresIn: '5m' },
     );
@@ -132,9 +135,17 @@ export class AuthController {
       return res.status(400).json({ error: 'access_token and password are required' });
     }
     const result = await this.authService.supabaseUpdatePassword(accessToken, password);
-    return res.status(result.status as number).json(
-      'error' in result ? { error: result.error } : { ok: true },
-    );
+    if ('error' in result) {
+      return res.status(result.status as number).json({ error: result.error });
+    }
+    if (result.token) {
+      setAuthCookie(res, result.token);
+    }
+    return res.status(200).json({
+      ok: true,
+      token: result.token,
+      user: result.user,
+    });
   }
 
   @Post('verify-email')
@@ -185,6 +196,7 @@ export class AuthController {
   }
 
   @Get('google/redirect-uri')
+  @UseGuards(JwtAuthGuard)
   getGoogleRedirectUri() {
     const redirectUri =
       (env.googleCallbackUrl && env.googleCallbackUrl.trim()) ||
@@ -217,13 +229,32 @@ export class AuthController {
     }
     const token = this.jwtService.sign(
       { sub: user.id, email: user.email },
-      { secret: env.sessionSecret, expiresIn: '7d' },
+      { secret: env.sessionSecret, expiresIn: '60m' },
     );
-    setAuthCookie(res, token);
     const redirectUser = await this.authService.getOAuthRedirectUser(user.id, user.email);
-    const userJson = encodeURIComponent(JSON.stringify(redirectUser));
-    const tokenParam = encodeURIComponent(token);
-    res.redirect(`${env.frontendUrl}/auth/callback?user=${userJson}&token=${tokenParam}`);
+    const code = crypto.randomBytes(24).toString('base64url');
+    const expiresAt = Date.now() + GOOGLE_CODE_TTL_MS;
+    googleCodeStore.set(code, { token, user: redirectUser, expiresAt });
+    // Prune expired entries
+    for (const [k, v] of googleCodeStore.entries()) {
+      if (v.expiresAt < Date.now()) googleCodeStore.delete(k);
+    }
+    res.redirect(`${env.frontendUrl}/auth/google/callback?code=${encodeURIComponent(code)}`);
+  }
+
+  @Post('google/exchange')
+  @HttpCode(HttpStatus.OK)
+  async googleExchange(@Body('code') code: string, @Res() res: Response) {
+    if (!code?.trim()) {
+      throw new UnauthorizedException('Missing code');
+    }
+    const entry = googleCodeStore.get(code.trim());
+    googleCodeStore.delete(code);
+    if (!entry || entry.expiresAt < Date.now()) {
+      throw new UnauthorizedException('Invalid or expired code');
+    }
+    setAuthCookie(res, entry.token);
+    return res.json({ user: entry.user, token: entry.token });
   }
 
   @Post('ringcentral')
@@ -250,9 +281,9 @@ export class AuthController {
     @Res() res: Response,
   ) {
     const { code, state } = req.query;
-    console.log('[RC Connect] Callback received', { hasCode: !!code, hasState: !!state });
+    this.logger.log('[RC Connect] Callback received');
     if (!code || !state) {
-      console.log('[RC Connect] Missing code or state, redirecting to error');
+      this.logger.warn('[RC Connect] Missing code or state, redirecting to error');
       return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_missing_code`);
     }
     let userId: string;
@@ -261,17 +292,15 @@ export class AuthController {
         secret: env.sessionSecret,
       });
       if (!decoded?.userId) {
-        console.log('[RC Connect] State missing userId');
+        this.logger.warn('[RC Connect] State missing userId');
         return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_invalid_state`);
       }
       userId = decoded.userId;
-      console.log('[RC Connect] State verified, userId:', userId);
     } catch {
-      console.log('[RC Connect] Invalid or expired state');
+      this.logger.warn('[RC Connect] Invalid or expired state');
       return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_invalid_state`);
     }
     try {
-      console.log('[RC Connect] Exchanging code for tokens...');
       const platform = this.ringCentral.getSDK().platform();
       await platform.login({
         code: code as string,
@@ -281,95 +310,72 @@ export class AuthController {
       const accessToken = (token as { access_token?: string }).access_token;
       const refreshToken = (token as { refresh_token?: string }).refresh_token;
       const expiresIn = (token as { expires_in?: number }).expires_in ?? 3600;
-      console.log('[RC Connect] Tokens received', { hasAccessToken: !!accessToken, hasRefreshToken: !!refreshToken, expiresIn });
       if (!accessToken || !refreshToken) {
-        console.log('[RC Connect] No tokens in response');
+        this.logger.warn('[RC Connect] No tokens in response');
         return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_no_tokens`);
       }
       const extensionId = await this.ringCentral.getExtensionId(accessToken);
-      console.log('[RC Connect] Extension id:', extensionId);
       if (!extensionId) {
-        console.log('[RC Connect] Failed to get extension ID - this may affect RingOut functionality');
-        // Continue without extension_id for now, but log the issue
+        this.logger.debug('[RC Connect] Extension ID not available - RingOut may be limited');
       }
-      const expiresAt = new Date(Date.now() + expiresIn * 1000).toISOString();
-      const updatedAt = new Date().toISOString();
-      const supabase = this.supabase.getClient();
+      const expiresAt = new Date(Date.now() + expiresIn * 1000);
+      const storedAccess = this.tokenEncryption.encrypt(accessToken);
+      const storedRefresh = this.tokenEncryption.encrypt(refreshToken);
 
-      let upsertError = (await supabase.from('ringcentral_tokens').upsert(
-        {
-          user_id: userId,
-          access_token: accessToken,
-          refresh_token: refreshToken,
-          expires_at: expiresAt,
-          extension_id: extensionId ?? null,
-          updated_at: updatedAt,
-        },
-        { onConflict: 'user_id' },
-      )).error;
-
-      if (upsertError) {
-        console.log('[RC Connect] Database upsert failed', upsertError.message, upsertError.details);
-        const maybeMissingColumn = upsertError.message?.toLowerCase().includes('extension_id');
-        if (maybeMissingColumn) {
-          const { error: retryError } = await supabase.from('ringcentral_tokens').upsert(
-            {
-              user_id: userId,
-              access_token: accessToken,
-              refresh_token: refreshToken,
-              expires_at: expiresAt,
-              updated_at: updatedAt,
-            },
-            { onConflict: 'user_id' },
-          );
-          if (retryError) {
-            console.log('[RC Connect] Retry upsert (no extension_id) failed', retryError.message);
-            return res.redirect(
-              `${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_failed&details=${encodeURIComponent(retryError.message || 'token_save_failed')}`,
-            );
-          }
-          console.log('[RC Connect] Tokens saved without extension_id (run migration to add column)');
-        } else {
-          return res.redirect(
-            `${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_failed&details=${encodeURIComponent(upsertError.message || 'token_save_failed')}`,
-          );
-        }
-      } else {
-        console.log('[RC Connect] Tokens and extension_id saved for user', userId);
+      try {
+        await this.prisma.ringcentralToken.upsert({
+          where: { userId },
+          create: {
+            userId,
+            accessToken: storedAccess,
+            refreshToken: storedRefresh,
+            expiresAt,
+            extensionId: extensionId ?? null,
+          },
+          update: {
+            accessToken: storedAccess,
+            refreshToken: storedRefresh,
+            expiresAt,
+            extensionId: extensionId ?? null,
+          },
+        });
+      } catch (upsertErr) {
+        const msg = upsertErr instanceof Error ? upsertErr.message : 'token_save_failed';
+        this.logger.warn('[RC Connect] Database upsert failed', msg);
+        return res.redirect(
+          `${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_failed&details=${encodeURIComponent(msg)}`,
+        );
       }
 
-      const { data: savedRow, error: selectError } = await supabase
-        .from('ringcentral_tokens')
-        .select('user_id, access_token, expires_at')
-        .eq('user_id', userId)
-        .single();
+      const savedRow = await this.prisma.ringcentralToken.findUnique({
+        where: { userId },
+        select: { userId: true, accessToken: true, expiresAt: true },
+      });
 
-      if (selectError || !savedRow?.access_token) {
-        console.log('[RC Connect] Token read-back failed', selectError?.message ?? 'no row or no access_token');
+      if (!savedRow?.accessToken) {
+        this.logger.warn('[RC Connect] Token read-back failed');
         return res.redirect(
           `${env.frontendUrl}/dashboard/rep-portal/dialer?error=ringcentral_failed&details=token_verify_failed`,
         );
       }
-      console.log('[RC Connect] Token verified in database for user', userId);
 
       this.ringCentral.createTelephonySubscription(userId).then((sub) => {
-        if (sub) console.log('[RC Connect] Telephony subscription created', { subscriptionId: sub.subscriptionId, expiresAt: sub.expiresAt });
-        else console.log('[RC Connect] Telephony subscription failed (check API_BASE_URL and webhook URL)');
+        if (sub) this.logger.log('[RC Connect] Telephony subscription created');
+        else this.logger.warn('[RC Connect] Telephony subscription failed (check API_BASE_URL and webhook URL)');
       }).catch((err) => {
-        console.log('[RC Connect] Telephony subscription error:', (err as Error)?.message);
+        this.logger.warn('[RC Connect] Telephony subscription error:', (err as Error)?.message);
       });
       this.ringCentral.createRingOutSubscription(userId).then((sub) => {
-        if (sub) console.log('[RC Connect] RingOut subscription created', { subscriptionId: sub.subscriptionId, expiresAt: sub.expiresAt });
-        else console.log('[RC Connect] RingOut subscription failed (check API_BASE_URL and webhook URL)');
+        if (sub) this.logger.log('[RC Connect] RingOut subscription created');
+        else this.logger.warn('[RC Connect] RingOut subscription failed (check API_BASE_URL and webhook URL)');
       }).catch((err) => {
-        console.log('[RC Connect] RingOut subscription error:', (err as Error)?.message);
+        this.logger.warn('[RC Connect] RingOut subscription error:', (err as Error)?.message);
       });
-      console.log('[RC Connect] Success, redirecting to dialer');
       return res.redirect(`${env.frontendUrl}/dashboard/rep-portal/dialer?rc=connected`);
     } catch (e) {
       const err = e as Error & { message?: string; error?: string };
       const errMsg = (err?.message ?? err?.error ?? 'unknown').replace(/[^a-zA-Z0-9-_]/g, '_').slice(0, 80);
-      console.log('[RC Connect] Error:', errMsg);
+      this.logger.warn('[RC Connect] Error:', errMsg);
       const qs = env.nodeEnv === 'development' && errMsg
         ? `error=ringcentral_failed&details=${encodeURIComponent(errMsg)}`
         : 'error=ringcentral_failed';
@@ -377,49 +383,4 @@ export class AuthController {
     }
   }
 
-  @Get('ringcentral/redirect-uri')
-  ringcentralRedirectUri() {
-    const redirectUri = env.ringcentralCallbackUrl;
-    return {
-      redirect_uri: redirectUri,
-      message: 'Add this EXACT value in RingCentral Developer Portal → your app → Auth → Redirect URI.',
-      checklist: [
-        'Protocol must match (http vs https)',
-        'Host must match (localhost vs 127.0.0.1)',
-        'Port must match if non-standard',
-        'Path must match exactly',
-        'No trailing slash (unless you use it consistently everywhere)',
-      ],
-    };
-  }
-
-  @Get('ringcentral/status')
-  @UseGuards(JwtAuthGuard)
-  async ringcentralStatus(@CurrentUser() user: JWTPayload) {
-    if (!user?.sub) throw new UnauthorizedException('Authentication required');
-    const { data, error } = await this.supabase
-      .getClient()
-      .from('ringcentral_tokens')
-      .select('id, expires_at, access_token')
-      .eq('user_id', user.sub)
-      .single();
-    if (error) {
-      console.log('[RC Status] Token lookup failed', error.message);
-      return { connected: false, expiresAt: null };
-    }
-    const hasToken = !!(data?.access_token && String(data.access_token).trim());
-    const connected = !!data && hasToken;
-    return { connected, expiresAt: data?.expires_at ?? null };
-  }
-
-  @Delete('ringcentral')
-  @UseGuards(JwtAuthGuard)
-  async ringcentralDisconnect(@CurrentUser() user: JWTPayload) {
-    if (!user?.sub) throw new UnauthorizedException('Authentication required');
-    const { error } = await this.supabase.getClient().from('ringcentral_tokens').delete().eq('user_id', user.sub);
-    if (error) {
-      // Ignore delete errors
-    }
-    return { ok: true, message: 'RingCentral disconnected' };
-  }
 }

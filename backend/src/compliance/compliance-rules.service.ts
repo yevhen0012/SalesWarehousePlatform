@@ -1,4 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, BadRequestException, Logger } from '@nestjs/common';
+import safeRegex = require('safe-regex');
 import { PrismaService } from '../prisma/prisma.service';
 
 export type ComplianceRuleCreateInput = {
@@ -35,7 +36,22 @@ export class ComplianceRulesService {
 
   constructor(private readonly prisma: PrismaService) {}
 
+  private validateDetectionPattern(pattern: string): void {
+    try {
+      if (!pattern || typeof pattern !== 'string') return;
+      if (!safeRegex(pattern)) {
+        throw new BadRequestException(
+          'Detection pattern may be unsafe (ReDoS risk). Use a simpler regex without nested quantifiers or alternations.',
+        );
+      }
+    } catch (err) {
+      if (err instanceof BadRequestException) throw err;
+      throw new BadRequestException('Invalid detection pattern.');
+    }
+  }
+
   async create(data: ComplianceRuleCreateInput) {
+    this.validateDetectionPattern(data.detectionPattern);
     return this.prisma.complianceRule.create({
       data: {
         orgId: data.orgId ?? null,
@@ -53,6 +69,7 @@ export class ComplianceRulesService {
   }
 
   async update(id: string, data: ComplianceRuleUpdateInput) {
+    if (data.detectionPattern !== undefined) this.validateDetectionPattern(data.detectionPattern);
     return this.prisma.complianceRule.update({
       where: { id },
       data: {
