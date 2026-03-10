@@ -81,7 +81,7 @@ export default function ResetPasswordPage() {
     return (
       <AuthCard>
         <div className="flex flex-col gap-6 text-center">
-          <LogoBadge title="MVP" />
+          <SwpLogo />
           <p className="text-gray-600">Verifying reset link…</p>
         </div>
       </AuthCard>
@@ -92,7 +92,7 @@ export default function ResetPasswordPage() {
     return (
       <AuthCard>
         <div className="flex flex-col gap-6 text-center">
-          <LogoBadge title="MVP" />
+          <SwpLogo />
           <h1 className="text-2xl font-bold text-black">Invalid or expired link</h1>
           <p className="text-gray-600">
             This password reset link may have expired. Request a new one below.
@@ -115,7 +115,7 @@ export default function ResetPasswordPage() {
     return (
       <AuthCard>
         <div className="flex flex-col gap-6 text-center">
-          <LogoBadge title="MVP" />
+          <SwpLogo />
           <div className="flex justify-center">
             <CheckCircle2 className="h-16 w-16 text-emerald-500" />
           </div>
