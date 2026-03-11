@@ -27,83 +27,54 @@ export function CampaignCard({
   budgetTotal,
 }: CampaignCardProps) {
   return (
-    <div className="rounded-xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
+    <div className="rounded-lg border border-border-default bg-surface p-5">
       <div className="flex items-start justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">
-              {title}
-            </h3>
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400">
+            <h3 className="text-sm font-semibold text-text-primary">{title}</h3>
+            <span className="h-1.5 w-1.5 rounded-full bg-accent-green animate-pulse-dot" />
+            <span className="inline-flex h-5 items-center rounded bg-accent-green/10 px-2 text-[11px] font-medium text-accent-green">
               active
             </span>
           </div>
-          <p className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">
-            {subtitle}
-          </p>
+          <p className="mt-0.5 text-xs text-text-muted">{subtitle}</p>
         </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-6">
-        <div className="flex items-center gap-2">
-          <Phone className="h-4 w-4 text-zinc-500" />
-          <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-            {calls}
-          </span>
-          <span className="text-xs text-zinc-500">0 today</span>
+      <div className="mt-4 flex flex-wrap gap-5">
+        <div className="flex items-center gap-1.5">
+          <Phone className="h-3.5 w-3.5 text-text-muted" />
+          <span className="font-mono text-[13px] font-medium text-text-primary">{calls}</span>
+          <span className="text-[11px] text-text-disabled">0 today</span>
         </div>
-        <div className="flex items-center gap-2">
-          <Eye className="h-4 w-4 text-zinc-500" />
-          <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-            {conversions}
-          </span>
-          <span className="text-xs text-zinc-500">{conversionRate} rate</span>
+        <div className="flex items-center gap-1.5">
+          <Eye className="h-3.5 w-3.5 text-text-muted" />
+          <span className="font-mono text-[13px] font-medium text-text-primary">{conversions}</span>
+          <span className="text-[11px] text-text-disabled">{conversionRate} rate</span>
         </div>
-        <div className="flex items-center gap-2">
-          <DollarSign className="h-4 w-4 text-zinc-500" />
-          <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-            {revenue}
-          </span>
+        <div className="flex items-center gap-1.5">
+          <DollarSign className="h-3.5 w-3.5 text-text-muted" />
+          <span className="font-mono text-[13px] font-medium text-text-primary">{revenue}</span>
         </div>
       </div>
 
       <div className="mt-5">
-        <div className="flex items-center justify-between text-sm">
-          <span className="font-medium text-zinc-700 dark:text-zinc-300">
-            Budget Utilization
-          </span>
-          <span className="font-medium text-zinc-900 dark:text-zinc-50">
-            {budgetPercent}%
-          </span>
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-medium text-text-secondary">Budget Utilization</span>
+          <span className="font-mono font-medium text-text-primary">{budgetPercent}%</span>
         </div>
-        <div className="mt-2 h-2 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700">
-          <div
-            className="h-full rounded-full bg-emerald-500 transition-all"
-            style={{ width: `${budgetPercent}%` }}
-          />
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-elevated">
+          <div className="h-full rounded-full bg-accent-green transition-all" style={{ width: `${budgetPercent}%` }} />
         </div>
-        <div className="mt-1.5 flex justify-between text-xs text-zinc-500 dark:text-zinc-400">
+        <div className="mt-1.5 flex justify-between text-[11px] text-text-disabled">
           <span>{budgetSpent} spent</span>
           <span>{budgetTotal} total</span>
         </div>
       </div>
 
-      <div className="mt-5 flex gap-3">
-        <Button
-          variant="outline"
-          size="sm"
-          leftIcon={<Pause className="h-4 w-4" />}
-        >
-          Pause
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          leftIcon={<BarChart3 className="h-4 w-4" />}
-        >
-          Details
-        </Button>
+      <div className="mt-4 flex gap-2">
+        <Button variant="outline" size="sm" leftIcon={<Pause className="h-3.5 w-3.5" />}>Pause</Button>
+        <Button variant="outline" size="sm" leftIcon={<BarChart3 className="h-3.5 w-3.5" />}>Details</Button>
       </div>
     </div>
   );

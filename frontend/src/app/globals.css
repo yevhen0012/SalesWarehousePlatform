@@ -1,39 +1,83 @@
 @import "tailwindcss";
 
-/* Dark mode only when .dark is set on html (default: light) */
-@custom-variant dark (&&:where(.dark, .dark *));
+/* ── Enterprise Dark Design System ─────────────────────────────── */
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-  /* shadcn/ui theme - keep current UI (gray-900 primary) */
+  /* Surface hierarchy */
+  --bg-canvas:       #080C14;
+  --bg-surface:      #0D1321;
+  --bg-elevated:     #111827;
+  --bg-subtle:       #1A2332;
+  --bg-muted:        #1E2D40;
+
+  /* Borders */
+  --border-default:  #1F2D3D;
+  --border-strong:   #2A3F57;
+  --border-focus:    #3B82F6;
+
+  /* Typography */
+  --text-primary:    #F0F4F8;
+  --text-secondary:  #94A3B8;
+  --text-muted:      #64748B;
+  --text-disabled:   #374151;
+
+  /* Accent palette */
+  --accent-blue:       #2563EB;
+  --accent-blue-hover: #1D4ED8;
+  --accent-blue-light: #3B82F6;
+  --accent-cyan:       #06B6D4;
+  --accent-green:      #10B981;
+  --accent-amber:      #F59E0B;
+  --accent-red:        #EF4444;
+
+  /* Compliance */
+  --compliance-pass: #10B981;
+  --compliance-warn: #F59E0B;
+  --compliance-fail: #EF4444;
+
+  /* Sidebar */
+  --sidebar-bg:      #070B12;
+  --sidebar-active:  #0D1F35;
+  --sidebar-hover:   #0F172A;
+
+  /* shadcn/ui compatibility tokens (mapped to dark palette) */
   --radius: 0.5rem;
-  --primary: 222.2 47.4% 11.2%;
+  --background: #080C14;
+  --foreground: #F0F4F8;
+  --primary: 217 91% 53%;
   --primary-foreground: 210 40% 98%;
-  --secondary: 0 0% 96%;
-  --secondary-foreground: 222.2 47.4% 11.2%;
-  --muted: 0 0% 96%;
-  --muted-foreground: 0 0% 45%;
-  --accent: 0 0% 96%;
-  --accent-foreground: 222.2 47.4% 11.2%;
+  --secondary: 215 28% 12%;
+  --secondary-foreground: 213 27% 84%;
+  --muted: 215 28% 17%;
+  --muted-foreground: 215 16% 47%;
+  --accent: 215 28% 17%;
+  --accent-foreground: 213 27% 84%;
   --destructive: 0 84% 60%;
   --destructive-foreground: 210 40% 98%;
-  --border: 0 0% 90%;
-  --input: 0 0% 90%;
-  --ring: 222.2 47.4% 11.2%;
-  --card: 0 0% 100%;
-  --card-foreground: 222.2 47.4% 11.2%;
+  --border: 213 32% 18%;
+  --input: 213 32% 18%;
+  --ring: 217 91% 53%;
+  --card: 215 38% 9%;
+  --card-foreground: 213 27% 95%;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+
+  /* Font stacks */
+  --font-display: var(--font-dm-sans), "DM Sans", system-ui, sans-serif;
+  --font-body: var(--font-ibm-plex-sans), "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, monospace;
+  --font-sans: var(--font-ibm-plex-sans), "IBM Plex Sans", system-ui, sans-serif;
+
+  /* Radius */
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+
+  /* shadcn/ui colours */
   --color-primary: hsl(var(--primary));
   --color-primary-foreground: hsl(var(--primary-foreground));
   --color-secondary: hsl(var(--secondary));
@@ -49,17 +93,160 @@
   --color-ring: hsl(var(--ring));
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
+
+  /* Enterprise design tokens as Tailwind colours */
+  --color-canvas: #080C14;
+  --color-surface: #0D1321;
+  --color-elevated: #111827;
+  --color-subtle: #1A2332;
+  --color-muted-bg: #1E2D40;
+
+  --color-border-default: #1F2D3D;
+  --color-border-strong: #2A3F57;
+  --color-border-focus: #3B82F6;
+
+  --color-text-primary: #F0F4F8;
+  --color-text-secondary: #94A3B8;
+  --color-text-muted: #64748B;
+  --color-text-disabled: #374151;
+
+  --color-accent-blue: #2563EB;
+  --color-accent-blue-hover: #1D4ED8;
+  --color-accent-blue-light: #3B82F6;
+  --color-accent-cyan: #06B6D4;
+  --color-accent-green: #10B981;
+  --color-accent-amber: #F59E0B;
+  --color-accent-red: #EF4444;
+
+  --color-sidebar-bg: #070B12;
+  --color-sidebar-active: #0D1F35;
+  --color-sidebar-hover: #0F172A;
 }
+
+/* ── Base Styles ───────────────────────────────────────────────── */
 
 html {
   overflow-x: hidden;
   -webkit-text-size-adjust: 100%;
+  color-scheme: dark;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-body), "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
   overflow-x: hidden;
   min-width: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ── Typography Utilities ──────────────────────────────────────── */
+
+.font-display {
+  font-family: var(--font-display), "DM Sans", system-ui, sans-serif;
+}
+
+.font-body {
+  font-family: var(--font-body), "IBM Plex Sans", system-ui, sans-serif;
+}
+
+.font-mono {
+  font-family: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
+}
+
+.text-page-title {
+  font-family: var(--font-display), "DM Sans", system-ui, sans-serif;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+.text-section-header {
+  font-family: var(--font-body), "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+/* ── Scrollbar ─────────────────────────────────────────────────── */
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-default);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+}
+
+/* ── Status Dot Pulse Animation ────────────────────────────────── */
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.animate-pulse-dot {
+  animation: pulse-dot 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* ── Card Mount Animation ──────────────────────────────────────── */
+
+@keyframes card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-card-enter {
+  animation: card-enter 300ms ease-out forwards;
+}
+
+/* ── Selection ─────────────────────────────────────────────────── */
+
+::selection {
+  background: rgba(37, 99, 235, 0.3);
+  color: var(--text-primary);
+}
+
+/* ── Form elements ─────────────────────────────────────────────── */
+
+input, textarea, select {
+  color-scheme: dark;
+}
+
+/* Fix autofill for dark theme */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+textarea:-webkit-autofill:hover,
+textarea:-webkit-autofill:focus,
+select:-webkit-autofill,
+select:-webkit-autofill:hover,
+select:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--text-primary);
+  -webkit-box-shadow: 0 0 0px 1000px var(--bg-muted) inset;
+  border-color: var(--border-default);
+  transition: background-color 5000s ease-in-out 0s;
 }

@@ -139,17 +139,17 @@ export function OrgsTab() {
   return (
     <div className="grid min-w-0 gap-6 lg:grid-cols-3">
       <div className="min-w-0 space-y-4 lg:col-span-1">
-        <div className="rounded-xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
-          <h2 className="mb-4 flex items-center gap-2 text-base font-semibold text-zinc-900 dark:text-zinc-50">
-            <Building2 className="h-5 w-5 text-violet-500" />
+        <div className="rounded-lg border border-border-default bg-surface p-6">
+          <h2 className="mb-4 flex items-center gap-2 text-base font-semibold text-text-primary">
+            <Building2 className="h-5 w-5 text-accent-blue" />
             Your Organizations
           </h2>
           {loading ? (
             <div className="flex justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-zinc-400" />
+              <Loader2 className="h-6 w-6 animate-spin text-text-disabled" />
             </div>
           ) : orgs.length === 0 ? (
-            <p className="py-4 text-sm text-zinc-500">No organizations yet. Create one below.</p>
+            <p className="py-4 text-sm text-text-muted">No organizations yet. Create one below.</p>
           ) : (
             <ul className="space-y-1">
               {orgs.map((org) => (
@@ -159,36 +159,36 @@ export function OrgsTab() {
                     onClick={() => setSelectedOrg(org)}
                     className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition-colors ${
                       selectedOrg?.id === org.id
-                        ? "bg-violet-100 text-violet-900 dark:bg-violet-900/30 dark:text-violet-300"
-                        : "text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                        ? "bg-accent-blue/10 text-accent-blue-light"
+                        : "text-text-secondary hover:bg-elevated"
                     }`}
                   >
                     <span className="flex items-center gap-2 truncate">
-                      <Building2 className="h-4 w-4 shrink-0 text-zinc-500" />
+                      <Building2 className="h-4 w-4 shrink-0 text-text-muted" />
                       {org.name}
                     </span>
-                    <span className="shrink-0 rounded bg-zinc-200 px-1.5 py-0.5 text-xs text-zinc-600">{org.role}</span>
-                    <ChevronRight className={`h-4 w-4 shrink-0 text-zinc-400 transition-transform ${selectedOrg?.id === org.id ? "rotate-90" : ""}`} />
+                    <span className="shrink-0 rounded bg-subtle px-1.5 py-0.5 text-xs text-text-muted">{org.role}</span>
+                    <ChevronRight className={`h-4 w-4 shrink-0 text-text-disabled transition-transform ${selectedOrg?.id === org.id ? "rotate-90" : ""}`} />
                   </button>
                 </li>
               ))}
             </ul>
           )}
         </div>
-        <div className="rounded-xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
-          <h2 className="mb-4 text-base font-semibold text-zinc-900 dark:text-zinc-50">Create Organization</h2>
+        <div className="rounded-lg border border-border-default bg-surface p-6">
+          <h2 className="mb-4 text-base font-semibold text-text-primary">Create Organization</h2>
           <form onSubmit={handleCreateOrg} className="flex flex-wrap gap-2">
             <input
               type="text"
               value={newOrgName}
               onChange={(e) => setNewOrgName(e.target.value)}
               placeholder="Organization name"
-              className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 sm:min-w-[12rem]"
+              className="min-w-0 flex-1 rounded-md border border-border-default bg-muted-bg px-3 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:border-border-focus focus:outline-none sm:min-w-[12rem]"
             />
             <button
               type="submit"
               disabled={creating || !newOrgName.trim()}
-              className="flex shrink-0 items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-violet-700 disabled:opacity-50"
+              className="flex shrink-0 items-center gap-1.5 rounded-lg bg-accent-blue px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-blue-light disabled:opacity-50"
             >
               {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
               Create
@@ -198,14 +198,14 @@ export function OrgsTab() {
       </div>
       <div className="min-w-0 lg:col-span-2">
         {selectedOrg ? (
-          <div className="rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
-            <div className="flex flex-col gap-2 border-b border-zinc-200 px-6 py-4 dark:border-zinc-700 sm:flex-row sm:items-center sm:justify-between">
+          <div className="rounded-lg border border-border-default bg-surface">
+            <div className="flex flex-col gap-2 border-b border-border-default px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="flex items-center gap-2 text-lg font-semibold text-zinc-900 dark:text-zinc-50">
-                  <Users className="h-5 w-5 text-violet-500" />
+                <h2 className="flex items-center gap-2 text-lg font-semibold text-text-primary">
+                  <Users className="h-5 w-5 text-accent-blue" />
                   {selectedOrg.name} — Members
                 </h2>
-                <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+                <p className="mt-1 text-sm text-text-muted">
                   {selectedOrg.role === "admin" ? "You can manage members" : "View only (admin can manage)"}
                 </p>
               </div>
@@ -214,7 +214,7 @@ export function OrgsTab() {
                   type="button"
                   onClick={handleDeleteOrg}
                   disabled={deleting}
-                  className="flex shrink-0 items-center gap-2 rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-800 dark:bg-transparent dark:text-red-400 dark:hover:bg-red-950/30"
+                  className="flex shrink-0 items-center gap-2 rounded-lg border border-accent-red/30 bg-surface px-4 py-2 text-sm font-medium text-accent-red hover:bg-accent-red/10 disabled:opacity-50"
                 >
                   {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                   Delete organization
@@ -223,7 +223,7 @@ export function OrgsTab() {
             </div>
             <div className="p-6">
               {selectedOrg.role !== "admin" ? (
-                <p className="text-sm text-zinc-500 dark:text-zinc-400">Contact an organization admin to manage members.</p>
+                <p className="text-sm text-text-muted">Contact an organization admin to manage members.</p>
               ) : (
                 <>
                   <form onSubmit={handleAddMember} className="mb-4 flex flex-wrap items-center gap-2">
@@ -232,12 +232,12 @@ export function OrgsTab() {
                       value={addEmail}
                       onChange={(e) => setAddEmail(e.target.value)}
                       placeholder="User email"
-                      className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 sm:min-w-[10rem]"
+                      className="min-w-0 flex-1 rounded-md border border-border-default bg-muted-bg px-3 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:border-border-focus focus:outline-none sm:min-w-[10rem]"
                     />
                     <select
                       value={addRole}
                       onChange={(e) => setAddRole(e.target.value as OrgRole)}
-                      className="shrink-0 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+                      className="shrink-0 rounded-md border border-border-default bg-muted-bg px-3 py-2 text-[13px] text-text-primary focus:border-border-focus focus:outline-none"
                     >
                       <option value="admin">Admin</option>
                       <option value="member">Member</option>
@@ -246,7 +246,7 @@ export function OrgsTab() {
                     <button
                       type="submit"
                       disabled={adding || !addEmail.trim()}
-                      className="flex shrink-0 items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-700 disabled:opacity-50"
+                      className="flex shrink-0 items-center gap-2 rounded-lg bg-accent-blue px-4 py-2 text-sm font-medium text-white hover:bg-accent-blue-light disabled:opacity-50"
                     >
                       {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
                       Add
@@ -254,22 +254,22 @@ export function OrgsTab() {
                   </form>
                   {members.length > 0 && (
                     <div className="mb-4 flex items-center gap-2">
-                      <Search className="h-4 w-4 text-zinc-400" />
+                      <Search className="h-4 w-4 text-text-disabled" />
                       <input
                         type="text"
                         value={memberSearch}
                         onChange={(e) => setMemberSearch(e.target.value)}
                         placeholder="Search by name or email…"
-                        className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+                        className="min-w-0 flex-1 rounded-md border border-border-default bg-muted-bg px-3 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:border-border-focus focus:outline-none"
                       />
                     </div>
                   )}
                   {membersLoading ? (
                     <div className="flex justify-center py-12">
-                      <Loader2 className="h-8 w-8 animate-spin text-zinc-400" />
+                      <Loader2 className="h-8 w-8 animate-spin text-text-disabled" />
                     </div>
                   ) : members.length === 0 ? (
-                    <p className="py-8 text-center text-sm text-zinc-500">No members yet.</p>
+                    <p className="py-8 text-center text-sm text-text-muted">No members yet.</p>
                   ) : (() => {
                     const q = memberSearch.trim().toLowerCase();
                     const filtered = q
@@ -281,38 +281,38 @@ export function OrgsTab() {
                         )
                       : members;
                     return (
-                    <div className="overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700">
+                    <div className="overflow-hidden rounded-lg border border-border-default">
                       <table className="min-w-full">
                         <thead>
-                          <tr className="bg-zinc-50 dark:bg-zinc-800">
-                            <th className="px-4 py-3 text-left text-xs font-medium uppercase text-zinc-500 dark:text-zinc-400">User</th>
-                            <th className="px-4 py-3 text-left text-xs font-medium uppercase text-zinc-500 dark:text-zinc-400">Role</th>
-                            <th className="px-4 py-3 text-right text-xs font-medium uppercase text-zinc-500 dark:text-zinc-400">Actions</th>
+                          <tr className="bg-elevated">
+                            <th className="px-4 py-3 text-left text-xs font-medium uppercase text-text-muted">User</th>
+                            <th className="px-4 py-3 text-left text-xs font-medium uppercase text-text-muted">Role</th>
+                            <th className="px-4 py-3 text-right text-xs font-medium uppercase text-text-muted">Actions</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-zinc-200 dark:divide-zinc-700">
+                        <tbody className="divide-y divide-border-default">
                           {filtered.length === 0 ? (
                             <tr>
-                              <td colSpan={3} className="px-4 py-8 text-center text-sm text-zinc-500">
+                              <td colSpan={3} className="px-4 py-8 text-center text-sm text-text-muted">
                                 No members match &quot;{memberSearch}&quot;
                               </td>
                             </tr>
                           ) : (
                           filtered.map((m) => (
-                            <tr key={m.user_id} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                            <tr key={m.user_id} className="hover:bg-elevated/50">
                               <td className="px-4 py-3">
-                                <p className="font-medium text-zinc-900 dark:text-zinc-100">{memberDisplayName(m)}</p>
+                                <p className="font-medium text-text-primary">{memberDisplayName(m)}</p>
                                 {(m.email || m.full_name) && (
-                                  <p className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{m.email ?? m.user_id}</p>
+                                  <p className="font-mono text-xs text-text-muted">{m.email ?? m.user_id}</p>
                                 )}
-                                <p className="text-xs text-zinc-500 dark:text-zinc-400">Joined {new Date(m.created_at).toLocaleDateString()}</p>
+                                <p className="text-xs text-text-muted">Joined {new Date(m.created_at).toLocaleDateString()}</p>
                               </td>
                               <td className="px-4 py-3">
                                 <select
                                   value={m.role}
                                   onChange={(e) => handleUpdateRole(m.user_id, e.target.value as OrgRole)}
                                   disabled={updating === m.user_id}
-                                  className="rounded border border-zinc-300 bg-white px-2 py-1 text-sm disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+                                  className="rounded-md border border-border-default bg-muted-bg px-2 py-1 text-[13px] text-text-primary disabled:opacity-50 focus:border-border-focus focus:outline-none"
                                 >
                                   <option value="admin">Admin</option>
                                   <option value="member">Member</option>
@@ -324,7 +324,7 @@ export function OrgsTab() {
                                   type="button"
                                   onClick={() => handleRemoveMember(m.user_id)}
                                   disabled={removing === m.user_id}
-                                  className="rounded p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                                  className="rounded p-1.5 text-text-disabled hover:bg-accent-red/10 hover:text-accent-red disabled:opacity-50"
                                   aria-label="Remove"
                                 >
                                   {removing === m.user_id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
@@ -342,9 +342,9 @@ export function OrgsTab() {
             </div>
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50/50 py-16 dark:border-zinc-700 dark:bg-zinc-800/30">
-            <Building2 className="h-12 w-12 text-zinc-300 dark:text-zinc-500" />
-            <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">Select an organization</p>
+          <div className="flex flex-col items-center justify-center rounded-lg border border-border-default bg-elevated/50 py-16">
+            <Building2 className="h-12 w-12 text-text-disabled" />
+            <p className="mt-2 text-sm text-text-muted">Select an organization</p>
           </div>
         )}
       </div>

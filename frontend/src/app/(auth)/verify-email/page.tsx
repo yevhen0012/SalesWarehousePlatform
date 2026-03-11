@@ -101,23 +101,23 @@ function VerifyEmailContent() {
       <div className="flex flex-col gap-6 text-center">
         <Link
           href="/login"
-          className="inline-flex items-center gap-1 text-left text-sm font-medium text-gray-700 hover:text-gray-900 w-fit"
+          className="inline-flex items-center gap-1 text-left text-sm font-medium text-text-secondary hover:text-text-primary w-fit"
         >
           ← Back to sign in
         </Link>
 
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-gray-200 bg-gray-100">
-          <ShieldCheck className="h-7 w-7 text-gray-700" strokeWidth={1.5} />
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-border-default bg-elevated">
+          <ShieldCheck className="h-7 w-7 text-text-secondary" strokeWidth={1.5} />
         </div>
 
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900">
+          <h1 className="text-2xl font-bold tracking-tight text-text-primary">
             Verify your email
           </h1>
-          <p className="mt-2 text-base text-gray-600">
+          <p className="mt-2 text-base text-text-muted">
             We&apos;ve sent an 8-digit code to
           </p>
-          <p className="mt-1 font-semibold text-gray-900">{email}</p>
+          <p className="mt-1 font-semibold text-text-primary">{email}</p>
         </div>
 
         <form className="flex flex-col gap-4 text-left" onSubmit={handleSubmit} noValidate>
@@ -133,16 +133,16 @@ function VerifyEmailContent() {
                 value={digit}
                 onChange={(e) => handleChange(index, e.target.value)}
                 onKeyDown={(e) => handleKeyDown(index, e)}
-                className="h-12 w-11 rounded-lg border border-gray-300 bg-white text-center text-lg font-semibold text-gray-900 outline-none transition focus:border-[#1a1d29] focus:ring-1 focus:ring-[#1a1d29]/20 focus:ring-offset-0"
+                className="h-12 w-11 rounded-lg border border-border-default bg-muted-bg text-center text-lg font-semibold text-text-primary outline-none transition focus:border-border-focus focus:ring-1 focus:ring-border-focus/20 focus:ring-offset-0"
               />
             ))}
           </div>
-          <p className="text-center text-sm text-gray-500">
+          <p className="text-center text-sm text-text-muted">
             Enter the verification code sent to your email
           </p>
           {error && (
             <div
-              className="w-full rounded-lg border border-red-200 bg-red-50 py-3 text-center text-sm font-medium text-red-700"
+              className="w-full rounded-lg border border-accent-red/30 bg-accent-red/10 py-3 text-center text-sm font-medium text-accent-red"
               role="alert"
             >
               {error}
@@ -159,13 +159,13 @@ function VerifyEmailContent() {
           </Button>
         </form>
 
-        <p className="text-sm text-gray-600">
+        <p className="text-sm text-text-muted">
           Didn&apos;t receive the code?{" "}
           <button
             type="button"
             onClick={handleResend}
             disabled={resendLoading}
-            className="font-medium text-gray-900 underline underline-offset-2 hover:text-gray-700 disabled:no-underline disabled:opacity-60"
+            className="font-medium text-text-primary underline underline-offset-2 hover:text-text-secondary disabled:no-underline disabled:opacity-60"
           >
             {resendLoading ? "Sending…" : "Resend"}
           </button>
@@ -177,7 +177,7 @@ function VerifyEmailContent() {
 
 export default function VerifyEmailPage() {
   return (
-    <Suspense fallback={<AuthCard><div className="flex justify-center py-8 text-gray-500">Loading…</div></AuthCard>}>
+    <Suspense fallback={<AuthCard><div className="flex justify-center py-8 text-text-muted">Loading…</div></AuthCard>}>
       <VerifyEmailContent />
     </Suspense>
   );

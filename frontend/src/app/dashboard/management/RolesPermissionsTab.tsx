@@ -92,7 +92,7 @@ export function RolesPermissionsTab() {
   if (loading) {
     return (
       <div className="flex min-h-[200px] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-zinc-400" />
+        <Loader2 className="h-8 w-8 animate-spin text-text-disabled" />
       </div>
     );
   }
@@ -107,51 +107,49 @@ export function RolesPermissionsTab() {
 
   return (
     <div className="space-y-8">
-      {/* How to set/remove access per page or feature */}
-      <div className="rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800/30">
+      <div className="rounded-lg border border-border-default bg-surface">
         <button
           type="button"
           onClick={() => setShowAccessHelp((p) => !p)}
-          className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
+          className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-elevated"
         >
-          <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+          <span className="text-sm font-semibold text-text-primary">
             How to set and remove access per page or feature
           </span>
           {showAccessHelp ? (
-            <ChevronDown className="h-4 w-4 text-zinc-500" />
+            <ChevronDown className="h-4 w-4 text-text-muted" />
           ) : (
-            <ChevronRight className="h-4 w-4 text-zinc-500" />
+            <ChevronRight className="h-4 w-4 text-text-muted" />
           )}
         </button>
         {showAccessHelp && (
-          <div className="border-t border-zinc-200 px-4 py-3 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
+          <div className="border-t border-border-default px-4 py-3 text-sm text-text-muted">
             <ul className="list-inside list-disc space-y-2">
-              <li><strong>Each page/route</strong> is tied to a <strong>permission</strong> (e.g. <code className="rounded bg-zinc-100 px-1 dark:bg-zinc-700">compliance:view</code>). Users can open that page only if their role has that permission.</li>
+              <li><strong>Each page/route</strong> is tied to a <strong>permission</strong> (e.g. <code className="rounded bg-elevated px-1">compliance:view</code>). Users can open that page only if their role has that permission.</li>
               <li><strong>Grant access:</strong> Open a role → &quot;Assign permissions&quot; → check the permission for the page/feature → Save.</li>
               <li><strong>Remove access:</strong> Same place → uncheck the permission → Save.</li>
-              <li><strong>Sidebar:</strong> Menu items are hidden if the user doesn’t have the required permission. Direct URLs are blocked by the route guard.</li>
-              <li><strong>New page:</strong> Add the path–permission mapping in code (<code className="rounded bg-zinc-100 px-1 dark:bg-zinc-700">frontend/src/lib/roles.ts</code>), create the permission below if needed, add the nav link, then assign the permission to the right roles.</li>
-              <li><strong>Feature (button/section):</strong> In the component use <code className="rounded bg-zinc-100 px-1 dark:bg-zinc-700">hasPermission(permissions, &quot;permission:key&quot;)</code> to show or hide it.</li>
+              <li><strong>Sidebar:</strong> Menu items are hidden if the user doesn&apos;t have the required permission. Direct URLs are blocked by the route guard.</li>
+              <li><strong>New page:</strong> Add the path-permission mapping in code (<code className="rounded bg-elevated px-1">frontend/src/lib/roles.ts</code>), create the permission below if needed, add the nav link, then assign the permission to the right roles.</li>
+              <li><strong>Feature (button/section):</strong> In the component use <code className="rounded bg-elevated px-1">hasPermission(permissions, &quot;permission:key&quot;)</code> to show or hide it.</li>
             </ul>
           </div>
         )}
       </div>
 
-      {/* Create permission - expandable form */}
-      <div className="rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800/30">
+      <div className="rounded-lg border border-border-default bg-surface">
         <button
           type="button"
           onClick={() => setShowCreatePermission((p) => !p)}
-          className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
+          className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-elevated"
         >
-          <span className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+          <span className="flex items-center gap-2 text-sm font-semibold text-text-primary">
             <Key className="h-4 w-4" />
             Create new permission
           </span>
           {showCreatePermission ? (
-            <ChevronDown className="h-4 w-4 text-zinc-500" />
+            <ChevronDown className="h-4 w-4 text-text-muted" />
           ) : (
-            <ChevronRight className="h-4 w-4 text-zinc-500" />
+            <ChevronRight className="h-4 w-4 text-text-muted" />
           )}
         </button>
         {showCreatePermission && (
@@ -165,21 +163,20 @@ export function RolesPermissionsTab() {
         )}
       </div>
 
-      {/* Create role - expandable form */}
-      <div className="rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800/30">
+      <div className="rounded-lg border border-border-default bg-surface">
         <button
           type="button"
           onClick={() => setShowCreateRole((p) => !p)}
-          className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
+          className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-elevated"
         >
-          <span className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+          <span className="flex items-center gap-2 text-sm font-semibold text-text-primary">
             <Shield className="h-4 w-4" />
             Create new role
           </span>
           {showCreateRole ? (
-            <ChevronDown className="h-4 w-4 text-zinc-500" />
+            <ChevronDown className="h-4 w-4 text-text-muted" />
           ) : (
-            <ChevronRight className="h-4 w-4 text-zinc-500" />
+            <ChevronRight className="h-4 w-4 text-text-muted" />
           )}
         </button>
         {showCreateRole && (
@@ -193,18 +190,17 @@ export function RolesPermissionsTab() {
         )}
       </div>
 
-      {/* Roles - expandable, with Assign permissions */}
-      <div className="rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800/30">
-        <div className="border-b border-zinc-200 px-4 py-3 dark:border-zinc-700">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+      <div className="rounded-lg border border-border-default bg-surface">
+        <div className="border-b border-border-default px-4 py-3">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-text-primary">
             <Shield className="h-4 w-4" />
             Roles (expandable)
           </h2>
-          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+          <p className="mt-1 text-xs text-text-muted">
             Each role has a set of permissions. Use &quot;Assign permissions&quot; to change what a role can do.
           </p>
         </div>
-        <ul className="divide-y divide-zinc-200 dark:divide-zinc-700">
+        <ul className="divide-y divide-border-default">
           {roles.map((role) => {
             const isOpen = expandedRoles[role.id];
             return (
@@ -213,27 +209,27 @@ export function RolesPermissionsTab() {
                   <button
                     type="button"
                     onClick={() => toggleRole(role.id)}
-                    className="flex flex-1 items-center justify-between gap-2 px-4 py-3 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
+                    className="flex flex-1 items-center justify-between gap-2 px-4 py-3 text-left hover:bg-elevated"
                   >
                     <span className="flex items-center gap-2">
                       {isOpen ? (
-                        <ChevronDown className="h-4 w-4 shrink-0 text-zinc-500" />
+                        <ChevronDown className="h-4 w-4 shrink-0 text-text-muted" />
                       ) : (
-                        <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
+                        <ChevronRight className="h-4 w-4 shrink-0 text-text-muted" />
                       )}
-                      <span className="font-medium text-zinc-900 dark:text-zinc-100">{role.name}</span>
-                      <span className="rounded bg-zinc-200 px-1.5 py-0.5 text-xs font-mono text-zinc-600 dark:bg-zinc-600 dark:text-zinc-300">
+                      <span className="font-medium text-text-primary">{role.name}</span>
+                      <span className="rounded bg-subtle px-1.5 py-0.5 text-xs font-mono text-text-muted">
                         {role.key}
                       </span>
                     </span>
-                    <span className="text-xs text-zinc-500">
+                    <span className="text-xs text-text-muted">
                       {role.permissionKeys.length} permission{role.permissionKeys.length !== 1 ? "s" : ""}
                     </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditRole(role)}
-                    className="flex shrink-0 items-center gap-1 rounded-lg border border-zinc-300 bg-white p-1.5 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:hover:bg-zinc-700"
+                    className="flex shrink-0 items-center gap-1 rounded-lg border border-border-default bg-surface p-1.5 text-text-muted hover:bg-elevated"
                     title="Edit role"
                   >
                     <Pencil className="h-4 w-4" />
@@ -241,7 +237,7 @@ export function RolesPermissionsTab() {
                   <button
                     type="button"
                     onClick={() => openAssignModal(role)}
-                    className="flex shrink-0 items-center gap-1 rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+                    className="flex shrink-0 items-center gap-1 rounded-lg border border-border-default bg-surface px-2 py-1.5 text-xs font-medium text-text-secondary hover:bg-elevated"
                   >
                     <Settings2 className="h-3.5 w-3.5" />
                     Assign permissions
@@ -268,7 +264,7 @@ export function RolesPermissionsTab() {
                           await Swal.fire({ title: "Error", text: (e as { message?: string })?.message ?? "Failed to remove role", icon: "error" });
                         }
                       }}
-                      className="flex shrink-0 rounded-lg border border-zinc-300 bg-white p-1.5 text-red-600 hover:bg-red-50 dark:border-zinc-600 dark:bg-zinc-800 dark:hover:bg-zinc-700"
+                      className="flex shrink-0 rounded-lg border border-border-default bg-surface p-1.5 text-accent-red hover:bg-accent-red/10"
                       title="Remove role"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -276,22 +272,22 @@ export function RolesPermissionsTab() {
                   )}
                 </div>
                 {isOpen && (
-                  <div className="border-t border-zinc-100 bg-zinc-50/50 px-4 py-3 pl-10 dark:border-zinc-700 dark:bg-zinc-900/30">
-                    <p className="mb-2 text-xs text-zinc-500 dark:text-zinc-400">
+                  <div className="border-t border-border-default bg-elevated/50 px-4 py-3 pl-10">
+                    <p className="mb-2 text-xs text-text-muted">
                       {role.description || "No description."}
                     </p>
-                    <p className="mb-2 text-xs font-medium text-zinc-600 dark:text-zinc-400">Current permissions</p>
+                    <p className="mb-2 text-xs font-medium text-text-secondary">Current permissions</p>
                     <ul className="mb-4 flex flex-wrap gap-2">
                       {role.permissionKeys.map((key) => (
                         <li
                           key={key}
-                          className="rounded bg-white px-2 py-1 text-xs font-mono text-zinc-700 shadow-sm dark:bg-zinc-800 dark:text-zinc-300"
+                          className="rounded bg-subtle px-2 py-1 text-xs font-mono text-text-secondary"
                         >
                           {key}
                         </li>
                       ))}
                       {role.permissionKeys.length === 0 && (
-                        <li className="text-xs text-zinc-500 dark:text-zinc-400">None assigned</li>
+                        <li className="text-xs text-text-muted">None assigned</li>
                       )}
                     </ul>
                     <InlineAssignPermissions
@@ -316,18 +312,17 @@ export function RolesPermissionsTab() {
         </ul>
       </div>
 
-      {/* Permissions - list like roles (no expand/collapse on section) */}
-      <div className="rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800/30">
-        <div className="border-b border-zinc-200 px-4 py-3 dark:border-zinc-700">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+      <div className="rounded-lg border border-border-default bg-surface">
+        <div className="border-b border-border-default px-4 py-3">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-text-primary">
             <Key className="h-4 w-4" />
             Permissions
           </h2>
-          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+          <p className="mt-1 text-xs text-text-muted">
             All permission keys used for access control.
           </p>
         </div>
-        <ul className="divide-y divide-zinc-200 dark:divide-zinc-700">
+        <ul className="divide-y divide-border-default">
           {[...permissions]
             .sort((a, b) => a.key.localeCompare(b.key))
             .map((p) => {
@@ -338,27 +333,27 @@ export function RolesPermissionsTab() {
                     <button
                       type="button"
                       onClick={() => togglePermission(p.id)}
-                      className="flex flex-1 items-center justify-between gap-2 px-4 py-3 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
+                      className="flex flex-1 items-center justify-between gap-2 px-4 py-3 text-left hover:bg-elevated"
                     >
                       <span className="flex items-center gap-2">
                         {isOpen ? (
-                          <ChevronDown className="h-4 w-4 shrink-0 text-zinc-500" />
+                          <ChevronDown className="h-4 w-4 shrink-0 text-text-muted" />
                         ) : (
-                          <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
+                          <ChevronRight className="h-4 w-4 shrink-0 text-text-muted" />
                         )}
-                        <span className="font-medium text-zinc-900 dark:text-zinc-100">{p.name}</span>
-                        <span className="rounded bg-zinc-200 px-1.5 py-0.5 text-xs font-mono text-zinc-600 dark:bg-zinc-600 dark:text-zinc-300">
+                        <span className="font-medium text-text-primary">{p.name}</span>
+                        <span className="rounded bg-subtle px-1.5 py-0.5 text-xs font-mono text-text-muted">
                           {p.key}
                         </span>
                       </span>
                       {p.category && (
-                        <span className="text-xs text-zinc-500">{p.category}</span>
+                        <span className="text-xs text-text-muted">{p.category}</span>
                       )}
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditPermission(p)}
-                      className="shrink-0 rounded-lg border border-zinc-300 bg-white p-1.5 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700"
+                      className="shrink-0 rounded-lg border border-border-default bg-surface p-1.5 text-text-muted hover:bg-elevated"
                       title="Edit permission"
                     >
                       <Pencil className="h-4 w-4" />
@@ -384,19 +379,19 @@ export function RolesPermissionsTab() {
                           await Swal.fire({ title: "Error", text: (e as { message?: string })?.message ?? "Failed to remove permission", icon: "error" });
                         }
                       }}
-                      className="shrink-0 rounded-lg border border-zinc-300 bg-white p-1.5 text-red-600 hover:bg-red-50 dark:border-zinc-600 dark:bg-zinc-800 dark:hover:bg-zinc-700"
+                      className="shrink-0 rounded-lg border border-border-default bg-surface p-1.5 text-accent-red hover:bg-accent-red/10"
                       title="Remove permission"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
                   {isOpen && (
-                    <div className="border-t border-zinc-100 bg-zinc-50/50 px-4 py-3 pl-10 dark:border-zinc-700 dark:bg-zinc-900/30">
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    <div className="border-t border-border-default bg-elevated/50 px-4 py-3 pl-10">
+                      <p className="text-xs text-text-muted">
                         {p.description || "No description."}
                       </p>
                       {p.category && (
-                        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                        <p className="mt-1 text-xs text-text-muted">
                           Category: {p.category}
                         </p>
                       )}
@@ -404,7 +399,7 @@ export function RolesPermissionsTab() {
                         const paths = getPathsForPermission(p.key);
                         if (paths.length === 0) return null;
                         return (
-                          <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                          <p className="mt-2 text-xs text-text-muted">
                             <span className="font-medium">Guards access to:</span>{" "}
                             {paths.join(", ")}
                           </p>
@@ -418,7 +413,6 @@ export function RolesPermissionsTab() {
         </ul>
       </div>
 
-      {/* Assign permissions modal */}
       {assignModalRole && (
         <AssignPermissionsModal
           role={assignModalRole}
@@ -432,7 +426,6 @@ export function RolesPermissionsTab() {
         />
       )}
 
-      {/* Edit permission modal */}
       {editPermission && (
         <EditPermissionModal
           permission={editPermission}
@@ -450,7 +443,6 @@ export function RolesPermissionsTab() {
         />
       )}
 
-      {/* Edit role modal */}
       {editRole && (
         <EditRoleModal
           role={editRole}
@@ -497,32 +489,32 @@ function EditPermissionModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="edit-permission-title">
-      <div className="w-full max-w-md rounded-xl bg-white shadow-xl dark:bg-zinc-900">
-        <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-700">
-          <h2 id="edit-permission-title" className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Edit permission</h2>
-          <button type="button" onClick={onClose} className="rounded p-1 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-700" aria-label="Close">
+      <div className="w-full max-w-md rounded-lg border border-border-default bg-surface">
+        <div className="flex items-center justify-between border-b border-border-default px-4 py-3">
+          <h2 id="edit-permission-title" className="text-sm font-semibold text-text-primary">Edit permission</h2>
+          <button type="button" onClick={onClose} className="rounded p-1 text-text-muted hover:bg-elevated" aria-label="Close">
             <X className="h-5 w-5" />
           </button>
         </div>
         <form onSubmit={handleSubmit} className="p-4">
-          <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">Key (read-only): <span className="font-mono">{permission.key}</span></p>
+          <p className="mb-3 text-xs text-text-muted">Key (read-only): <span className="font-mono">{permission.key}</span></p>
           <div className="space-y-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Name</label>
-              <input type="text" value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100" required />
+              <label className="mb-1 block text-xs font-medium text-text-secondary">Name</label>
+              <input type="text" value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-md border border-border-default bg-muted-bg px-3 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:border-border-focus focus:outline-none" required />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Category (optional)</label>
-              <input type="text" value={category} onChange={(e) => setCategory(e.target.value)} className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100" />
+              <label className="mb-1 block text-xs font-medium text-text-secondary">Category (optional)</label>
+              <input type="text" value={category} onChange={(e) => setCategory(e.target.value)} className="w-full rounded-md border border-border-default bg-muted-bg px-3 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:border-border-focus focus:outline-none" />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Description (optional)</label>
-              <input type="text" value={description} onChange={(e) => setDescription(e.target.value)} className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100" />
+              <label className="mb-1 block text-xs font-medium text-text-secondary">Description (optional)</label>
+              <input type="text" value={description} onChange={(e) => setDescription(e.target.value)} className="w-full rounded-md border border-border-default bg-muted-bg px-3 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:border-border-focus focus:outline-none" />
             </div>
           </div>
           <div className="mt-4 flex justify-end gap-2">
-            <button type="button" onClick={onClose} className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:hover:bg-zinc-700">Cancel</button>
-            <button type="submit" disabled={saving} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50">
+            <button type="button" onClick={onClose} className="rounded-lg border border-border-default bg-surface px-3 py-1.5 text-sm font-medium text-text-secondary hover:bg-elevated">Cancel</button>
+            <button type="submit" disabled={saving} className="inline-flex items-center gap-1 rounded-lg bg-accent-green px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-green/80 disabled:opacity-50">
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               Save
             </button>
@@ -558,28 +550,28 @@ function EditRoleModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="edit-role-title">
-      <div className="w-full max-w-md rounded-xl bg-white shadow-xl dark:bg-zinc-900">
-        <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-700">
-          <h2 id="edit-role-title" className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Edit role</h2>
-          <button type="button" onClick={onClose} className="rounded p-1 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-700" aria-label="Close">
+      <div className="w-full max-w-md rounded-lg border border-border-default bg-surface">
+        <div className="flex items-center justify-between border-b border-border-default px-4 py-3">
+          <h2 id="edit-role-title" className="text-sm font-semibold text-text-primary">Edit role</h2>
+          <button type="button" onClick={onClose} className="rounded p-1 text-text-muted hover:bg-elevated" aria-label="Close">
             <X className="h-5 w-5" />
           </button>
         </div>
         <form onSubmit={handleSubmit} className="p-4">
-          <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">Key (read-only): <span className="font-mono">{role.key}</span></p>
+          <p className="mb-3 text-xs text-text-muted">Key (read-only): <span className="font-mono">{role.key}</span></p>
           <div className="space-y-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Name</label>
-              <input type="text" value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100" required />
+              <label className="mb-1 block text-xs font-medium text-text-secondary">Name</label>
+              <input type="text" value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-md border border-border-default bg-muted-bg px-3 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:border-border-focus focus:outline-none" required />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Description (optional)</label>
-              <input type="text" value={description} onChange={(e) => setDescription(e.target.value)} className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100" />
+              <label className="mb-1 block text-xs font-medium text-text-secondary">Description (optional)</label>
+              <input type="text" value={description} onChange={(e) => setDescription(e.target.value)} className="w-full rounded-md border border-border-default bg-muted-bg px-3 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:border-border-focus focus:outline-none" />
             </div>
           </div>
           <div className="mt-4 flex justify-end gap-2">
-            <button type="button" onClick={onClose} className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:hover:bg-zinc-700">Cancel</button>
-            <button type="submit" disabled={saving} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50">
+            <button type="button" onClick={onClose} className="rounded-lg border border-border-default bg-surface px-3 py-1.5 text-sm font-medium text-text-secondary hover:bg-elevated">Cancel</button>
+            <button type="submit" disabled={saving} className="inline-flex items-center gap-1 rounded-lg bg-accent-green px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-green/80 disabled:opacity-50">
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               Save
             </button>
@@ -628,46 +620,46 @@ function CreatePermissionForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="border-t border-zinc-200 bg-zinc-50/50 p-4 dark:border-zinc-700 dark:bg-zinc-900/30">
+    <form onSubmit={handleSubmit} className="border-t border-border-default bg-elevated/50 p-4">
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Key (e.g. area:action)</label>
+          <label className="mb-1 block text-xs font-medium text-text-secondary">Key (e.g. area:action)</label>
           <input
             type="text"
             value={key}
             onChange={(e) => setKey(e.target.value)}
             placeholder="e.g. reports:export"
-            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+            className="w-full rounded-md border border-border-default bg-muted-bg px-3 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:border-border-focus focus:outline-none"
           />
         </div>
         <div>
-          <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Name</label>
+          <label className="mb-1 block text-xs font-medium text-text-secondary">Name</label>
           <input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Display name"
-            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+            className="w-full rounded-md border border-border-default bg-muted-bg px-3 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:border-border-focus focus:outline-none"
           />
         </div>
         <div>
-          <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Category (optional)</label>
+          <label className="mb-1 block text-xs font-medium text-text-secondary">Category (optional)</label>
           <input
             type="text"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             placeholder="e.g. Admin, General"
-            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+            className="w-full rounded-md border border-border-default bg-muted-bg px-3 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:border-border-focus focus:outline-none"
           />
         </div>
         <div className="sm:col-span-2">
-          <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Description (optional)</label>
+          <label className="mb-1 block text-xs font-medium text-text-secondary">Description (optional)</label>
           <input
             type="text"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Short description"
-            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+            className="w-full rounded-md border border-border-default bg-muted-bg px-3 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:border-border-focus focus:outline-none"
           />
         </div>
       </div>
@@ -675,7 +667,7 @@ function CreatePermissionForm({
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded-lg bg-accent-green px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-green/80 disabled:opacity-50"
         >
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
           Create permission
@@ -683,7 +675,7 @@ function CreatePermissionForm({
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+          className="rounded-lg border border-border-default bg-surface px-3 py-1.5 text-sm font-medium text-text-secondary hover:bg-elevated"
         >
           Cancel
         </button>
@@ -728,36 +720,36 @@ function CreateRoleForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="border-t border-zinc-200 bg-zinc-50/50 p-4 dark:border-zinc-700 dark:bg-zinc-900/30">
+    <form onSubmit={handleSubmit} className="border-t border-border-default bg-elevated/50 p-4">
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Key (unique)</label>
+          <label className="mb-1 block text-xs font-medium text-text-secondary">Key (unique)</label>
           <input
             type="text"
             value={key}
             onChange={(e) => setKey(e.target.value)}
             placeholder="e.g. manager, viewer"
-            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+            className="w-full rounded-md border border-border-default bg-muted-bg px-3 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:border-border-focus focus:outline-none"
           />
         </div>
         <div>
-          <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Name</label>
+          <label className="mb-1 block text-xs font-medium text-text-secondary">Name</label>
           <input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Display name"
-            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+            className="w-full rounded-md border border-border-default bg-muted-bg px-3 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:border-border-focus focus:outline-none"
           />
         </div>
         <div className="sm:col-span-2">
-          <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Description (optional)</label>
+          <label className="mb-1 block text-xs font-medium text-text-secondary">Description (optional)</label>
           <input
             type="text"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Short description"
-            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+            className="w-full rounded-md border border-border-default bg-muted-bg px-3 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:border-border-focus focus:outline-none"
           />
         </div>
       </div>
@@ -765,7 +757,7 @@ function CreateRoleForm({
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded-lg bg-accent-green px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-green/80 disabled:opacity-50"
         >
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
           Create role
@@ -773,7 +765,7 @@ function CreateRoleForm({
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+          className="rounded-lg border border-border-default bg-surface px-3 py-1.5 text-sm font-medium text-text-secondary hover:bg-elevated"
         >
           Cancel
         </button>
@@ -782,7 +774,6 @@ function CreateRoleForm({
   );
 }
 
-/** Inline assign permissions section inside an expanded role. */
 function InlineAssignPermissions({
   role,
   permissionsByCategory,
@@ -820,12 +811,12 @@ function InlineAssignPermissions({
   };
 
   return (
-    <div className="rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-600 dark:bg-zinc-800/50">
-      <p className="mb-3 text-xs font-semibold text-zinc-700 dark:text-zinc-300">Assign permissions to this role</p>
+    <div className="rounded-lg border border-border-default bg-surface p-3">
+      <p className="mb-3 text-xs font-semibold text-text-secondary">Assign permissions to this role</p>
       <div className="max-h-64 space-y-3 overflow-y-auto">
         {categories.map((cat) => (
           <div key={cat}>
-            <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+            <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-text-muted">
               {cat}
             </p>
             <ul className="space-y-1">
@@ -834,19 +825,19 @@ function InlineAssignPermissions({
                   <button
                     type="button"
                     onClick={() => toggle(p.id)}
-                    className="flex items-center gap-2 rounded border border-zinc-200 bg-white px-2 py-1 text-left text-sm hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:hover:bg-zinc-700"
+                    className="flex items-center gap-2 rounded border border-border-default bg-surface px-2 py-1 text-left text-sm hover:bg-elevated"
                   >
                     <span
                       className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
                         selectedIds.has(p.id)
-                          ? "border-emerald-500 bg-emerald-500 text-white"
-                          : "border-zinc-400 dark:border-zinc-500"
+                          ? "border-accent-green bg-accent-green text-white"
+                          : "border-text-disabled"
                       }`}
                     >
                       {selectedIds.has(p.id) ? <Check className="h-3 w-3" /> : null}
                     </span>
-                    <span className="font-mono text-zinc-800 dark:text-zinc-200">{p.key}</span>
-                    <span className="text-zinc-500 dark:text-zinc-400">— {p.name}</span>
+                    <span className="font-mono text-text-primary">{p.key}</span>
+                    <span className="text-text-muted">— {p.name}</span>
                   </button>
                 </li>
               ))}
@@ -859,7 +850,7 @@ function InlineAssignPermissions({
           type="button"
           onClick={handleSave}
           disabled={saving}
-          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded-lg bg-accent-green px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-green/80 disabled:opacity-50"
         >
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
           Save permissions
@@ -895,47 +886,47 @@ function AssignPermissionsModal({
       aria-modal="true"
       aria-labelledby="assign-modal-title"
     >
-      <div className="max-h-[85vh] w-full max-w-lg overflow-hidden rounded-xl bg-white shadow-xl dark:bg-zinc-900">
-        <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-700">
-          <h2 id="assign-modal-title" className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+      <div className="max-h-[85vh] w-full max-w-lg overflow-hidden rounded-lg border border-border-default bg-surface">
+        <div className="flex items-center justify-between border-b border-border-default px-4 py-3">
+          <h2 id="assign-modal-title" className="text-sm font-semibold text-text-primary">
             Assign permissions: {role.name}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-300"
+            className="rounded p-1 text-text-muted hover:bg-elevated hover:text-text-secondary"
             aria-label="Close"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
         <div className="max-h-[50vh] overflow-y-auto p-4">
-          <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">
+          <p className="mb-3 text-xs text-text-muted">
             Select the permissions this role should have. Users with this role will get these permissions only if their profile uses this role (platform roles rep/admin/super_admin are mapped to built-in roles).
           </p>
           <div className="space-y-4">
             {categories.map((cat) => (
               <div key={cat}>
-                <p className="mb-2 text-xs font-medium text-zinc-600 dark:text-zinc-400">{cat}</p>
+                <p className="mb-2 text-xs font-medium text-text-secondary">{cat}</p>
                 <ul className="space-y-1.5">
                   {(permissionsByCategory[cat] ?? []).map((p) => (
                     <li key={p.id} className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => onToggle(p.id)}
-                        className="flex items-center gap-2 rounded border border-zinc-200 bg-white px-2 py-1.5 text-left text-sm hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:hover:bg-zinc-700"
+                        className="flex items-center gap-2 rounded border border-border-default bg-surface px-2 py-1.5 text-left text-sm hover:bg-elevated"
                       >
                         <span
                           className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
                             selectedIds.has(p.id)
-                              ? "border-emerald-500 bg-emerald-500 text-white"
-                              : "border-zinc-400 dark:border-zinc-500"
+                              ? "border-accent-green bg-accent-green text-white"
+                              : "border-text-disabled"
                           }`}
                         >
                           {selectedIds.has(p.id) ? <Check className="h-3 w-3" /> : null}
                         </span>
-                        <span className="font-mono text-zinc-800 dark:text-zinc-200">{p.key}</span>
-                        <span className="text-zinc-500 dark:text-zinc-400">— {p.name}</span>
+                        <span className="font-mono text-text-primary">{p.key}</span>
+                        <span className="text-text-muted">— {p.name}</span>
                       </button>
                     </li>
                   ))}
@@ -944,11 +935,11 @@ function AssignPermissionsModal({
             ))}
           </div>
         </div>
-        <div className="flex justify-end gap-2 border-t border-zinc-200 px-4 py-3 dark:border-zinc-700">
+        <div className="flex justify-end gap-2 border-t border-border-default px-4 py-3">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+            className="rounded-lg border border-border-default bg-surface px-3 py-1.5 text-sm font-medium text-text-secondary hover:bg-elevated"
           >
             Cancel
           </button>
@@ -956,7 +947,7 @@ function AssignPermissionsModal({
             type="button"
             onClick={onSave}
             disabled={saving}
-            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-lg bg-accent-green px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-green/80 disabled:opacity-50"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
             Save
