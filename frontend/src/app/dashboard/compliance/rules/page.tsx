@@ -85,7 +85,7 @@ export default function ComplianceRulesPage() {
   const [customerTranscript, setCustomerTranscript] = useState("");
   const [simulateResult, setSimulateResult] = useState<{
     satisfied: Array<{ id: string; name: string; category: string; severity: string }>;
-    violated: Array<{ id: string; name: string; category: string; severity: string; matchedIn: "rep" | "customer" | "both" }>;
+    violated: Array<{ id: string; name: string; category: string; severity: string; matchedIn: string }>;
     score: number;
   } | null>(null);
   const [simulating, setSimulating] = useState(false);

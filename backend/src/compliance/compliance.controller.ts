@@ -137,7 +137,7 @@ export class ComplianceController {
   @PlatformRoles('admin', 'super_admin', 'rep')
   async simulateTranscript(
     @CurrentUser() user: JWTPayload,
-    @Body() body: { repTranscript?: string; customerTranscript?: string },
+    @Body() body: { repTranscript?: string; customerTranscript?: string; aiTranscript?: string },
   ) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
     const orgId = user.platformRole === 'super_admin' ? null : user.orgId ?? null;
@@ -145,6 +145,7 @@ export class ComplianceController {
       orgId,
       body.repTranscript ?? '',
       body.customerTranscript ?? '',
+      body.aiTranscript ?? '',
     );
     // Do not save violations here; only return the evaluation result for display (e.g. dialer alert).
     // Violations are saved only when the user clicks Save Call (PATCH /calls/:id with violations).

@@ -26,7 +26,7 @@ import { hasPlatformRole } from "@/lib/roles";
 
 export type TranscriptEntry = {
   id: string;
-  speaker: "agent" | "customer";
+  speaker: "agent" | "customer" | "ai";
   text: string;
   timestamp: number;
 };
@@ -85,7 +85,8 @@ export function RepPortal() {
     }) ?? {};
     const text = typeof msg.text === "string" ? msg.text.trim() : "";
     if (msg.type === "transcript" && text) {
-      const speaker: "agent" | "customer" = msg.speaker === "rep" ? "agent" : "customer";
+      const speaker: "agent" | "customer" | "ai" =
+        msg.speaker === "rep" ? "agent" : msg.speaker === "ai" ? "ai" : "customer";
       setTranscript((prev) => [
         ...prev,
         { id: `ws-${Date.now()}-${prev.length}`, speaker, text, timestamp: Date.now() },
@@ -171,6 +172,9 @@ export function RepPortal() {
 
   const completedCount = COMPLIANCE_ITEMS.filter((c) => satisfiedRules.includes(c.id)).length;
   const totalChecklist = COMPLIANCE_ITEMS.length;
+  const transcriptLabel = (speaker: string) => (speaker === "rep" ? "REP" : speaker === "ai" ? "AI" : "CUST");
+  const transcriptClass = (speaker: string) =>
+    speaker === "rep" ? "text-accent-blue-light" : speaker === "ai" ? "text-accent-green" : "text-text-muted";
 
   return (
     <div className="flex min-h-full flex-col bg-canvas">
@@ -419,8 +423,8 @@ export function RepPortal() {
                                   <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.08em] text-text-disabled">Transcript</p>
                                   <ul className="max-h-40 space-y-1 overflow-y-auto font-mono text-[12px]">
                                     {(call.transcripts ?? []).map((t) => (
-                                      <li key={t.id} className={t.speaker === "rep" ? "text-accent-blue-light" : "text-text-muted"}>
-                                        <span className="font-medium">[{t.speaker === "rep" ? "REP" : "CUST"}]</span> {t.text}
+                                      <li key={t.id} className={transcriptClass(t.speaker)}>
+                                        <span className="font-medium">[{transcriptLabel(t.speaker)}]</span> {t.text}
                                       </li>
                                     ))}
                                   </ul>

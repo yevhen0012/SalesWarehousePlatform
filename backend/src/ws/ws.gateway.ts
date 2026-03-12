@@ -33,6 +33,7 @@ import { AssemblyAIStreamingService } from '../assemblyai/assemblyai-streaming.s
 import { ComplianceRulesService } from '../compliance/compliance-rules.service';
 import { ViolationsService } from '../compliance/violations.service';
 import { evaluateCompliance, DEFAULT_COMPLIANCE_RULES } from '../compliance/compliance.service';
+import { AiAssistantService } from '../ai/ai-assistant.service';
 
 type WebSocketClient = WebSocket & {
   userId?: string | null;
@@ -49,8 +50,10 @@ type CallComplianceState = {
   satisfiedRules: string[];
   repTranscript: string;
   customerTranscript: string;
+  aiTranscript: string;
   orgId: string | null;
   userId: string | null;
+  lastSuggestion: string | null;
 };
 
 const callComplianceState = new Map<string, CallComplianceState>();
@@ -104,6 +107,7 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly assemblyai: AssemblyAIStreamingService,
     private readonly complianceRules: ComplianceRulesService,
     private readonly violations: ViolationsService,
+    private readonly aiAssistant: AiAssistantService,
   ) {}
 
   handleConnection(client: WebSocketClient, request?: IncomingMessage) {
@@ -196,6 +200,73 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
     });
   }
 
+  private async evaluateAndBroadcastCompliance(callId: string): Promise<void> {
+    const state = callComplianceState.get(callId);
+    if (!state) return;
+
+    let violatedRules: Array<{ id?: string; name: string; severity: string; matchedIn: string }> = [];
+    try {
+      const evalResult = await this.complianceRules.evaluateTranscript(
+        state.orgId ?? null,
+        state.repTranscript,
+        state.customerTranscript,
+        state.aiTranscript,
+      );
+      violatedRules = evalResult.violated.map((v) => ({
+        id: v.id,
+        name: v.name,
+        severity: v.severity,
+        matchedIn: v.matchedIn,
+      }));
+      const mergedSatisfied = new Set(state.satisfiedRules);
+      for (const rule of evalResult.satisfied) {
+        const name = rule.name.toLowerCase();
+        const category = rule.category.toLowerCase();
+        if (category.includes('disclosure') && (name.includes('record') || name.includes('recording'))) {
+          mergedSatisfied.add('recording_disclosure');
+          continue;
+        }
+        if (category.includes('disclosure') && (name.includes('intro') || name.includes('company'))) {
+          mergedSatisfied.add('introduced_company');
+          continue;
+        }
+        if (name.includes('purpose') || category.includes('purpose')) {
+          mergedSatisfied.add('stated_purpose');
+          continue;
+        }
+        if (category.includes('consent')) {
+          mergedSatisfied.add('asked_consent');
+        }
+      }
+      state.satisfiedRules = Array.from(mergedSatisfied);
+      await this.logComplianceAlertsIfNeeded(callId, state.userId, violatedRules);
+    } catch (err) {
+      this.logger.warn(`Compliance evaluation failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    this.broadcastToCall(callId, {
+      type: 'compliance',
+      satisfiedRules: state.satisfiedRules,
+      score: Math.round((state.satisfiedRules.length / DEFAULT_COMPLIANCE_RULES.length) * 100),
+      violatedRules,
+    });
+
+    const suggestion = this.aiAssistant.generateRealtimeSuggestion({
+      repTranscript: state.repTranscript,
+      customerTranscript: state.customerTranscript,
+      aiTranscript: state.aiTranscript,
+    });
+    if (suggestion && suggestion !== state.lastSuggestion) {
+      state.lastSuggestion = suggestion;
+      const combinedTranscript = [state.repTranscript, state.customerTranscript, state.aiTranscript]
+        .filter(Boolean)
+        .join(' ')
+        .trim();
+      this.broadcastToCall(callId, { type: 'assistant-suggestion', text: suggestion });
+      await this.persistAssistantLog(callId, combinedTranscript, suggestion);
+    }
+  }
+
   @SubscribeMessage('message')
   handleMessage(client: WebSocketClient, payload: unknown) {
     if (!this.checkMessageRateLimit(client)) return;
@@ -231,8 +302,10 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
         satisfiedRules: [],
         repTranscript: '',
         customerTranscript: '',
+        aiTranscript: '',
         orgId,
         userId: client.userId ?? null,
+        lastSuggestion: null,
       });
     }
     const state = callComplianceState.get(callId)!;
@@ -260,35 +333,23 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
           }
         }
         this.broadcastToCall(callId, { type: 'transcript', ...chunk });
+        if (chunk.isFinal !== false) {
+          void this.evaluateAndBroadcastCompliance(callId);
+        }
       };
       const onCompliance = async ({ satisfiedRules, score }: { satisfiedRules: string[]; score: number }) => {
           const s = callComplianceState.get(callId) ?? {
             satisfiedRules: [],
             repTranscript: '',
             customerTranscript: '',
+            aiTranscript: '',
             orgId: null,
             userId: null,
+            lastSuggestion: null,
           };
           s.satisfiedRules = satisfiedRules;
           callComplianceState.set(callId, s);
-          let violatedRules: Array<{ id?: string; name: string; severity: string; matchedIn: string }> = [];
-          try {
-            const evalResult = await this.complianceRules.evaluateTranscript(
-              s.orgId ?? null,
-              s.repTranscript,
-              s.customerTranscript,
-            );
-            violatedRules = evalResult.violated.map((v) => ({
-              id: v.id,
-              name: v.name,
-              severity: v.severity,
-              matchedIn: v.matchedIn,
-            }));
-            await this.logComplianceAlertsIfNeeded(callId, s.userId, violatedRules);
-          } catch (err) {
-            this.logger.warn(`Compliance evaluation (live STT) failed: ${err instanceof Error ? err.message : String(err)}`);
-          }
-          this.broadcastToCall(callId, { type: 'compliance', satisfiedRules, score, violatedRules });
+          await this.evaluateAndBroadcastCompliance(callId);
       };
       await this.transcription.startTranscription(callId, 'rep', onTranscript, onCompliance);
       await this.transcription.startTranscription(callId, 'customer', onTranscript, onCompliance);
@@ -306,11 +367,6 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
           isFinal: turn.isFinal,
           endOfTurn: turn.endOfTurn,
         });
-        if (turn.isFinal && turn.transcript) {
-          const suggestion = this.ragSuggestionFromTranscript(turn.transcript);
-          this.broadcastToCall(callId, { type: 'assistant-suggestion', text: suggestion });
-          await this.persistAssistantLog(callId, turn.transcript, suggestion);
-        }
       });
     }
   }
@@ -330,22 +386,6 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   private assemblyaiSessions = new Set<string>();
-
-  /** Stub RAG: derive a short suggestion from transcript. Replace with real RAG/LLM when available. */
-  private ragSuggestionFromTranscript(transcript: string): string {
-    const t = transcript.trim().toLowerCase();
-    if (!t) return 'Keep the conversation going. Ask an open-ended question if needed.';
-    if (t.includes('price') || t.includes('cost') || t.includes('pricing')) {
-      return 'Consider sharing pricing tiers or offering a custom quote.';
-    }
-    if (t.includes('objection') || t.includes('busy') || t.includes('not interested')) {
-      return 'Acknowledge their time, offer a brief follow-up option, or ask for a better time.';
-    }
-    if (t.includes('recording') || t.includes('recorded')) {
-      return 'Compliance: recording disclosure noted.';
-    }
-    return `Context: "${transcript.slice(0, 80)}${transcript.length > 80 ? '…' : ''}". Use for follow-up or answers.`;
-  }
 
   @SubscribeMessage('leave-call')
   handleLeaveCall(client: WebSocketClient) {
@@ -399,6 +439,40 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
+  @SubscribeMessage('assistant-response')
+  async handleAssistantResponse(
+    client: WebSocketClient,
+    payload: unknown,
+  ) {
+    if (!this.checkMessageRateLimit(client)) return;
+    const data = (payload as { data?: { callId?: string; text?: string } })?.data ?? payload;
+    const parsed = data as { callId?: string; text?: string };
+    const callId = parsed.callId;
+    const text = parsed.text?.trim();
+    if (!callId || !text) return;
+
+    const state = callComplianceState.get(callId) ?? {
+      satisfiedRules: [],
+      repTranscript: '',
+      customerTranscript: '',
+      aiTranscript: '',
+      orgId: client.orgId ?? null,
+      userId: client.userId ?? null,
+      lastSuggestion: null,
+    };
+    state.aiTranscript = `${state.aiTranscript} ${text}`.trim();
+    callComplianceState.set(callId, state);
+
+    this.broadcastToCall(callId, {
+      type: 'transcript',
+      speaker: 'ai',
+      text,
+      timestamp: Math.floor(Date.now() / 1000),
+      isFinal: true,
+    });
+    await this.evaluateAndBroadcastCompliance(callId);
+  }
+
   @SubscribeMessage('audio')
   handleAudio(client: WebSocketClient, payload: unknown) {
     if (!this.checkMessageRateLimit(client)) return;
@@ -414,10 +488,8 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
     try {
       const buf = Buffer.from(base64, 'base64');
       this.transcription.sendAudio(callId, speaker, buf);
-      // RAG assistant: rep channel only (suggestions driven by rep speech)
-      if (speaker === 'rep') {
-        this.assemblyai.sendAudio(callId, buf);
-      }
+      // AI assistant context uses both human speakers; AI voice is appended as text separately.
+      this.assemblyai.sendAudio(callId, buf);
     } catch (err) {
       this.logger.debug(`handleAudio malformed or failed: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -448,8 +520,10 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
       satisfiedRules: [],
       repTranscript: '',
       customerTranscript: '',
+      aiTranscript: '',
       orgId: null,
       userId: null,
+      lastSuggestion: null,
     };
     if (state.userId == null) state.userId = client.userId ?? null;
     if (speaker === 'rep') {
@@ -459,15 +533,12 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
     callComplianceState.set(callId, state);
 
-    const { satisfiedRules: hardcodedSatisfied, score: hardcodedScore } = evaluateCompliance(
+    const { satisfiedRules: hardcodedSatisfied } = evaluateCompliance(
       text,
       state.satisfiedRules,
       DEFAULT_COMPLIANCE_RULES,
     );
 
-    let violatedRules: Array<{ name: string; severity: string; matchedIn: string }> = [];
-    let satisfiedRules = [...hardcodedSatisfied];
-    let score = hardcodedScore;
     try {
       // Resolve orgId: use from token, or fallback to user's profile (dialer may have stale/missing token orgId)
       let orgId = client.orgId ?? null;
@@ -478,49 +549,12 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
         });
         orgId = profile?.organizationId ?? null;
       }
-      const evalResult = await this.complianceRules.evaluateTranscript(
-        orgId,
-        state.repTranscript,
-        state.customerTranscript,
-      );
-      violatedRules = evalResult.violated.map((v) => ({
-        id: v.id,
-        name: v.name,
-        severity: v.severity,
-        matchedIn: v.matchedIn,
-      }));
-      await this.logComplianceAlertsIfNeeded(callId, state.userId, violatedRules);
-
-      // Map DB satisfied rules to standard checklist ids and merge
-      const standardIds = new Set(satisfiedRules);
-      for (const s of evalResult.satisfied) {
-        const n = s.name.toLowerCase();
-        const c = s.category.toLowerCase();
-        if (c.includes('disclosure') && (n.includes('record') || n.includes('recording'))) {
-          standardIds.add('recording_disclosure');
-        } else if (c.includes('disclosure') && (n.includes('intro') || n.includes('company'))) {
-          standardIds.add('introduced_company');
-        } else if (n.includes('purpose') || c.includes('purpose')) {
-          standardIds.add('stated_purpose');
-        } else if (c.includes('consent')) {
-          standardIds.add('asked_consent');
-        }
-      }
-      satisfiedRules = Array.from(standardIds);
-      state.satisfiedRules = satisfiedRules;
-      score = Math.round((satisfiedRules.length / DEFAULT_COMPLIANCE_RULES.length) * 100);
-
-      // Do not save violations here; they are saved only when the user clicks Save Call (PATCH /calls/:id).
+      state.orgId = orgId;
     } catch (err) {
-      this.logger.warn(`Compliance evaluation failed: ${err instanceof Error ? err.message : String(err)}`);
-      state.satisfiedRules = satisfiedRules;
+      this.logger.warn(`Organization resolution failed: ${err instanceof Error ? err.message : String(err)}`);
     }
 
-    this.broadcastToCall(callId, {
-      type: 'compliance',
-      satisfiedRules,
-      score,
-      violatedRules,
-    });
+    state.satisfiedRules = [...hardcodedSatisfied];
+    await this.evaluateAndBroadcastCompliance(callId);
   }
 }

@@ -106,6 +106,7 @@ model Organization {
   invitations Invitation[]
   compliance  OrgComplianceSettings?
   quality     OrgQualitySettings?
+  performance OrgPerformanceSettings?
   complianceRules ComplianceRule[]
   @@map("organizations")
 }
@@ -195,6 +196,20 @@ model OrgQualitySettings {
   updatedAt             DateTime @updatedAt @map("updated_at")
   org                   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   @@map("org_quality_settings")
+}
+
+model OrgPerformanceSettings {
+  id              String   @id @default(uuid()) @db.Uuid
+  orgId           String   @unique @map("org_id") @db.Uuid
+  callsGoal       Int      @default(50) @map("calls_goal")
+  connectsGoal    Int      @default(20) @map("connects_goal")
+  qualifiedGoal   Int      @default(5) @map("qualified_goal")
+  bookedGoal      Int      @default(2) @map("booked_goal")
+  bookingsEnabled Boolean  @default(true) @map("bookings_enabled")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  org             Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  @@map("org_performance_settings")
 }
 
 model Call {

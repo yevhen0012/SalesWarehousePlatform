@@ -6,13 +6,14 @@ import { hasPermission } from "@/lib/roles";
 import { OrgsTab } from "./OrgsTab";
 import { UsersTab } from "./UsersTab";
 import { RolesPermissionsTab } from "./RolesPermissionsTab";
+import { GoalsMetricsTab } from "./GoalsMetricsTab";
 import { Shield } from "lucide-react";
 
-type TabId = "orgs" | "users" | "roles-permissions";
+type TabId = "goals" | "orgs" | "users" | "roles-permissions";
 
 export default function ManagementPage() {
   const { platformRole, permissions } = useUser();
-  const [tab, setTab] = useState<TabId>("orgs");
+  const [tab, setTab] = useState<TabId>("goals");
   const showUsersTab = platformRole === "super_admin";
   const showRolesPermissionsTab = hasPermission(permissions, "management:access") || hasPermission(permissions, "admin:users");
 
@@ -43,6 +44,17 @@ export default function ManagementPage() {
           {/* Tabs */}
           <div className="border-b border-border-default">
             <nav className="-mb-px flex flex-wrap gap-x-6 gap-y-2 sm:gap-x-8" aria-label="Tabs">
+              <button
+                type="button"
+                onClick={() => setTab("goals")}
+                className={`whitespace-nowrap border-b-2 py-4 text-sm font-medium transition-colors ${
+                  tab === "goals"
+                    ? "border-accent-green text-accent-green"
+                    : "border-transparent text-text-muted hover:border-border-default hover:text-text-secondary"
+                }`}
+              >
+                Today&apos;s Goals
+              </button>
               <button
                 type="button"
                 onClick={() => setTab("orgs")}
@@ -82,6 +94,7 @@ export default function ManagementPage() {
           </div>
 
           <div className="mt-8">
+            {tab === "goals" && <GoalsMetricsTab />}
             {tab === "orgs" && <OrgsTab />}
             {tab === "roles-permissions" && showRolesPermissionsTab && <RolesPermissionsTab />}
             {tab === "users" && (

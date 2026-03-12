@@ -47,9 +47,16 @@ export class SettingsController {
       companySize?: string;
       compliance?: { autoReview?: boolean; requireDisclosure?: boolean; autoFlagThreshold?: number };
       quality?: { minQaScore?: number; autoApproveThreshold?: number; enableEscalation?: boolean };
+      performance?: {
+        callsGoal?: number;
+        connectsGoal?: number;
+        qualifiedGoal?: number;
+        bookedGoal?: number;
+        bookingsEnabled?: boolean;
+      };
     },
   ) {
-    const { orgId, compliance, quality, ...org } = body;
+    const { orgId, compliance, quality, performance, ...org } = body;
     if (!orgId) return this.settings.getOrganization(user.sub!, undefined, user);
     const effectiveOrgId = await this.settings.resolveOrgId(user, orgId);
     if (!effectiveOrgId) throw new ForbiddenException('Organization context required');
@@ -57,6 +64,7 @@ export class SettingsController {
       ...org,
       compliance,
       quality,
+      performance,
     });
   }
 

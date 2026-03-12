@@ -145,9 +145,10 @@ export class ComplianceRulesService {
     orgId: string | null,
     repTranscript: string,
     customerTranscript: string,
+    aiTranscript = '',
   ): Promise<{
     satisfied: Array<{ id: string; name: string; category: string; severity: string }>;
-    violated: Array<{ id: string; name: string; category: string; severity: string; matchedIn: 'rep' | 'customer' | 'both' }>;
+    violated: Array<{ id: string; name: string; category: string; severity: string; matchedIn: string }>;
     score: number; // 0-100, based on satisfied required rules (excl. Prohibited Language)
   }> {
     // Fetch platform rules (orgId=null) + org rules separately and merge for reliable multi-tenant
@@ -168,10 +169,10 @@ export class ComplianceRulesService {
 
     const repText = (repTranscript ?? '').trim();
     const customerText = (customerTranscript ?? '').trim();
-    const fullText = `${repText} ${customerText}`.trim();
+    const aiText = (aiTranscript ?? '').trim();
 
     const satisfied: Array<{ id: string; name: string; category: string; severity: string }> = [];
-    const violated: Array<{ id: string; name: string; category: string; severity: string; matchedIn: 'rep' | 'customer' | 'both' }> = [];
+    const violated: Array<{ id: string; name: string; category: string; severity: string; matchedIn: string }> = [];
 
     const PROHIBITED_LANGUAGE = 'Prohibited Language';
     const requiredRules = rules.filter((r) => r.category !== PROHIBITED_LANGUAGE);
@@ -185,12 +186,19 @@ export class ComplianceRulesService {
         const testCustomer = customerText
           ? new RegExp(rule.detectionPattern, 'i').test(customerText)
           : false;
-        const match = testRep || testCustomer;
+        const testAi = aiText
+          ? new RegExp(rule.detectionPattern, 'i').test(aiText)
+          : false;
+        const match = testRep || testCustomer || testAi;
 
         if (!match) continue;
 
-        const matchedIn: 'rep' | 'customer' | 'both' =
-          testRep && testCustomer ? 'both' : testRep ? 'rep' : 'customer';
+        const matchedSpeakers = [
+          testRep ? 'rep' : null,
+          testCustomer ? 'customer' : null,
+          testAi ? 'ai' : null,
+        ].filter(Boolean) as string[];
+        const matchedIn = matchedSpeakers.length === 1 ? matchedSpeakers[0] : 'multiple';
 
         if (rule.category === PROHIBITED_LANGUAGE) {
           violated.push({

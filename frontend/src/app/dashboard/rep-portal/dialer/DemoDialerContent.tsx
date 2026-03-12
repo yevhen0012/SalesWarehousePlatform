@@ -42,6 +42,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { toast } from "sonner";
+import { useUser } from "@/contexts/UserContext";
 
 /** URL structure:
  *  /dashboard/rep-portal           = first screen (Rep Portal home)
@@ -185,7 +186,7 @@ export type ComplianceEvaluationType = "simulation" | "incall";
 
 type Props = { callState: CallState; complianceEvaluationType?: ComplianceEvaluationType };
 
-type TranscriptEntry = { speaker: "rep" | "customer"; text: string; timestamp: number };
+type TranscriptEntry = { speaker: "rep" | "customer" | "ai"; text: string; timestamp: number };
 
 function RcRecordingPlayer({ callId }: { callId: string }) {
   const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
@@ -243,6 +244,7 @@ function RcRecordingPlayer({ callId }: { callId: string }) {
 export function DemoDialerContent({ callState, complianceEvaluationType = "incall" }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { user, orgs, platformRole } = useUser();
   const [scenario, setScenario] = useState("outbound");
   const [satisfiedRules, setSatisfiedRules] = useState<string[]>([]);
   const [violatedRules, setViolatedRules] = useState<
@@ -259,13 +261,18 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   const [callNotes, setCallNotes] = useState("");
   const [callId, setCallId] = useState<string | null>(null);
   const [callStarting, setCallStarting] = useState(false);
-  const [savedCall, setSavedCall] = useState<{ ringcentralCallId?: string | null } | null>(null);
+  const [savedCall, setSavedCall] = useState<{ ringcentralCallId?: string | null; duration?: number | null } | null>(null);
   /** Sound (playback) permission: locked until user allows via gesture. Keep one AudioContext alive so unlock persists. */
   type SoundStatus = "locked" | "unlocked" | "checking";
   const [soundStatus, setSoundStatus] = useState<SoundStatus>("locked");
   const soundContextRef = useRef<AudioContext | null>(null);
   /** Number in "To" field (dialpad + manual input) */
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const callSecondsRef = useRef(0);
+  const transcriptsRef = useRef<TranscriptEntry[]>([]);
+  const savedCallRef = useRef<{ ringcentralCallId?: string | null; duration?: number | null } | null>(null);
+  const suppressDisconnectPersistenceRef = useRef(false);
+  const disconnectPersistedForCallRef = useRef<string | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement>(null);
 
   /** RingCentral: required to make calls. User-specific OAuth. */
@@ -282,13 +289,32 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   const recognitionRef = useRef<{ start: () => void; stop: () => void } | null>(null);
   const wsLogOnceRef = useRef(false);
   const [isListening, setIsListening] = useState(false);
-  const [manualSimulateText, setManualSimulateText] = useState("");
+  const [assistantQuery, setAssistantQuery] = useState("");
+  const [assistantReplyLoading, setAssistantReplyLoading] = useState(false);
   /** AssemblyAI STT stream for AI assistant: accumulated final + current partial */
   const [assistantTranscriptAccumulated, setAssistantTranscriptAccumulated] = useState("");
   const [assistantTranscriptPartial, setAssistantTranscriptPartial] = useState("");
   /** RAG suggestion derived from assistant transcript (backend) */
   const [assistantSuggestion, setAssistantSuggestion] = useState("");
+  const [bookingsEnabled, setBookingsEnabled] = useState(true);
+  const [hasReachedCallLimit, setHasReachedCallLimit] = useState(false);
   const assistantTranscript = [assistantTranscriptAccumulated, assistantTranscriptPartial].filter(Boolean).join(" ");
+  const hasDialerAccess =
+    platformRole === "super_admin" || !!user?.organizationId || (orgs?.length ?? 0) > 0;
+
+  useEffect(() => {
+    Promise.all([api.getSettings(), api.getTodayGoals()])
+      .then(([settings, todayGoals]) => {
+        setBookingsEnabled(settings.performance?.bookingsEnabled ?? true);
+        setHasReachedCallLimit(
+          todayGoals.targets.calls > 0 && todayGoals.calls >= todayGoals.targets.calls
+        );
+      })
+      .catch(() => {
+        setBookingsEnabled(true);
+        setHasReachedCallLimit(false);
+      });
+  }, []);
 
   const handleWsMessage = useCallback((data: unknown) => {
     if (!wsLogOnceRef.current) {
@@ -319,7 +345,9 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
       setTranscripts((prev) => [
         ...prev,
         {
-          speaker: (msg.speaker === "rep" || msg.speaker === "customer" ? msg.speaker : "rep") as "rep" | "customer",
+          speaker: (msg.speaker === "rep" || msg.speaker === "customer" || msg.speaker === "ai"
+            ? msg.speaker
+            : "rep") as "rep" | "customer" | "ai",
           text,
           timestamp: typeof msg.timestamp === "number" ? msg.timestamp : Math.floor(Date.now() / 1000),
         },
@@ -510,6 +538,9 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     : null;
 
   const currentCallId = searchParams.get("callId") ?? callId;
+  callSecondsRef.current = callSeconds;
+  transcriptsRef.current = transcripts;
+  savedCallRef.current = savedCall;
 
   /** When on call page without callId, create a call and set URL so join-call, audio, end-call, and save work. */
   const callPageMissingId = callState === "in_progress" && !currentCallId;
@@ -679,7 +710,10 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
         if (call.transcripts?.length) {
           setTranscripts(
             call.transcripts.map((t) => ({
-              speaker: (t.speaker === "rep" ? "rep" : "customer") as "rep" | "customer",
+              speaker:
+                t.speaker === "rep" || t.speaker === "customer" || t.speaker === "ai"
+                  ? t.speaker
+                  : "customer",
               text: t.text,
               timestamp: new Date(t.timestamp).getTime() / 1000,
             }))
@@ -726,25 +760,40 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     }
   }, [router]);
 
+  const persistDisconnectedCall = useCallback((id: string) => {
+    if (suppressDisconnectPersistenceRef.current || disconnectPersistedForCallRef.current === id) return;
+    disconnectPersistedForCallRef.current = id;
+    void api
+      .disconnectCall(id, savedCallRef.current?.duration ?? callSecondsRef.current, transcriptsRef.current)
+      .catch(() => {});
+  }, []);
+
+  const persistCompletedCall = async (id: string) => {
+    try {
+      suppressDisconnectPersistenceRef.current = true;
+      let scoreToSave: number;
+      if (complianceEvaluationType === "simulation") {
+        const repTranscript = transcripts.filter((t) => t.speaker === "rep").map((t) => t.text).join(" ");
+        const customerTranscript = transcripts.filter((t) => t.speaker === "customer").map((t) => t.text).join(" ");
+        const aiTranscript = transcripts.filter((t) => t.speaker === "ai").map((t) => t.text).join(" ");
+        const res = await api.simulateComplianceTranscript(repTranscript, customerTranscript, aiTranscript);
+        scoreToSave = res?.score ?? compliancePercentage;
+      } else {
+        scoreToSave = compliancePercentage;
+      }
+      await api.endCall(id, savedCall?.duration ?? callSeconds, scoreToSave, transcripts);
+    } catch {
+      // Ignore completion persistence errors
+    }
+  };
+
   const endCall = async () => {
+    suppressDisconnectPersistenceRef.current = true;
     if (timerRef.current) clearInterval(timerRef.current);
     const id = currentCallId;
     if (id && send) {
       send({ event: "end-call", data: { callId: id } });
-      try {
-        let scoreToSave: number;
-        if (complianceEvaluationType === "simulation") {
-          const repTranscript = transcripts.filter((t) => t.speaker === "rep").map((t) => t.text).join(" ");
-          const customerTranscript = transcripts.filter((t) => t.speaker === "customer").map((t) => t.text).join(" ");
-          const res = await api.simulateComplianceTranscript(repTranscript, customerTranscript);
-          scoreToSave = res?.score ?? compliancePercentage;
-        } else {
-          scoreToSave = compliancePercentage;
-        }
-        await api.endCall(id, callSeconds, scoreToSave, transcripts);
-      } catch {
-        // Ignore end call errors
-      }
+      await persistCompletedCall(id);
     }
     setCallNotes(
       "The customer was initially confused and frustrated, questioning the identity of the caller and expressing that they were busy."
@@ -754,8 +803,6 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
 
   /** When user hangs up in the RC widget (red button), show Call Disposition by navigating to ended. */
   const endCallTriggeredForCallRef = useRef<string | null>(null);
-  const callSecondsRef = useRef(0);
-  callSecondsRef.current = callSeconds;
   useEffect(() => {
     if (callState !== "in_progress" || !currentCallId) return;
     const handleMessage = (e: MessageEvent) => {
@@ -778,6 +825,30 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
       window.removeEventListener("message", handleMessage);
     };
   }, [callState, currentCallId, endCall]);
+
+  useEffect(() => {
+    if (callState !== "in_progress" || !currentCallId) return;
+    suppressDisconnectPersistenceRef.current = false;
+    disconnectPersistedForCallRef.current = null;
+  }, [callState, currentCallId]);
+
+  useEffect(() => {
+    if (callState !== "in_progress" || !currentCallId) return;
+    return () => {
+      persistDisconnectedCall(currentCallId);
+    };
+  }, [callState, currentCallId, persistDisconnectedCall]);
+
+  useEffect(() => {
+    if (callState !== "in_progress" || !currentCallId) return;
+    const handlePageHide = () => {
+      persistDisconnectedCall(currentCallId);
+    };
+    window.addEventListener("pagehide", handlePageHide);
+    return () => {
+      window.removeEventListener("pagehide", handlePageHide);
+    };
+  }, [callState, currentCallId, persistDisconnectedCall]);
 
   /** When user starts a call from the RC widget (green dial button), auto-create our call and go to call page so live transcript runs. */
   const rcCallStartedHandledRef = useRef(false);
@@ -887,15 +958,69 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     }
   };
 
+  const speakAssistantReply = useCallback((text: string) => {
+    if (typeof window === "undefined" || !window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== "function") {
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new window.SpeechSynthesisUtterance(text);
+    utterance.lang = "en-US";
+    window.speechSynthesis.speak(utterance);
+  }, []);
+
+  const submitAssistantReply = useCallback(
+    async (query: string) => {
+      if (callState !== "in_progress" || !currentCallId) {
+        toast.error("Start a live call before using the AI assistant.");
+        return;
+      }
+      if (!send || wsStatus !== "open") {
+        toast.error("The AI assistant is temporarily unavailable while the call reconnects.");
+        return;
+      }
+      const trimmedQuery = query.trim();
+      if (!trimmedQuery) return;
+
+      setAssistantReplyLoading(true);
+      let responseText = "";
+      try {
+        const response = await api.generateAssistantReply({
+          query: trimmedQuery,
+          callId: currentCallId,
+          transcripts,
+        });
+        responseText = response.text?.trim() ?? "";
+      } catch {
+        toast.error("Failed to generate an AI reply.");
+        setAssistantReplyLoading(false);
+        return;
+      }
+      setAssistantReplyLoading(false);
+      if (!responseText) return;
+
+      // Send the raw AI text first so the backend can append it to the shared transcript
+      // and evaluate compliance/prompts before the browser speaks it aloud.
+      send({
+        event: "assistant-response",
+        data: { callId: currentCallId, text: responseText },
+      });
+      speakAssistantReply(responseText);
+      setAssistantQuery("");
+    },
+    [callState, currentCallId, send, speakAssistantReply, transcripts, wsStatus]
+  );
+
   /** Real-time compliance check: when transcript updates, run simulate API (debounced) and update compliance UI. Violations are saved only on Save Call. */
   useEffect(() => {
+    if (USE_ASSEMBLYAI_LIVE_TRANSCRIPTION && callState === "in_progress") return;
     if (transcripts.length === 0) return;
     const repTranscript = transcripts.filter((t) => t.speaker === "rep").map((t) => t.text).join(" ");
     const customerTranscript = transcripts.filter((t) => t.speaker === "customer").map((t) => t.text).join(" ");
-    if (!repTranscript.trim() && !customerTranscript.trim()) return;
+    const aiTranscript = transcripts.filter((t) => t.speaker === "ai").map((t) => t.text).join(" ");
+    if (!repTranscript.trim() && !customerTranscript.trim() && !aiTranscript.trim()) return;
     const timer = setTimeout(() => {
       api
-        .simulateComplianceTranscript(repTranscript, customerTranscript)
+        .simulateComplianceTranscript(repTranscript, customerTranscript, aiTranscript)
         .then((res) => {
           const standardIds = mapDbSatisfiedToStandardIds(res.satisfied);
           setSatisfiedRules(standardIds);
@@ -912,7 +1037,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
         .catch(() => {});
     }, 350);
     return () => clearTimeout(timer);
-  }, [transcripts]);
+  }, [callState, transcripts]);
 
   const isActive = callState === "in_progress";
   const isEnded = callState === "ended";
@@ -925,8 +1050,57 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
 
   /** Show alert when backend reports violations or when transcript text contains "violation" (live keyword match) */
   const transcriptText = transcripts.map((t) => t.text).join(" ");
+  const callOutcomeOptions = bookingsEnabled
+    ? CALL_OUTCOMES
+    : CALL_OUTCOMES.filter((option) => !option.toLowerCase().includes("booked"));
   const transcriptContainsViolation = /\bviolation\b/i.test(transcriptText);
   const showViolationAlert = isActive && (violatedRules.length > 0 || transcriptContainsViolation);
+
+  if (!hasDialerAccess) {
+    return (
+      <div className="min-h-full bg-canvas">
+        <div className="mx-auto flex max-w-3xl flex-col gap-6 px-6 py-10">
+          <section className="rounded-xl border border-accent-red/20 bg-accent-red/10 p-6">
+            <h1 className="text-xl font-semibold text-text-primary">Dialer unavailable</h1>
+            <p className="mt-2 text-sm text-text-secondary">
+              You must belong to an organization before you can access the dialer.
+            </p>
+            <p className="mt-2 text-sm text-text-muted">
+              Ask an admin or super admin to add you to an organization, then refresh this page.
+            </p>
+          </section>
+          <div>
+            <Button variant="outline" onClick={() => router.push("/dashboard")}>
+              Back to Dashboard
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (hasReachedCallLimit) {
+    return (
+      <div className="min-h-full bg-canvas">
+        <div className="mx-auto flex max-w-3xl flex-col gap-6 px-6 py-10">
+          <section className="rounded-xl border border-accent-red/20 bg-accent-red/10 p-6">
+            <h1 className="text-xl font-semibold text-text-primary">Dialer unavailable</h1>
+            <p className="mt-2 text-sm text-text-secondary">
+              You&apos;ve reached today&apos;s calls target, so the dialer is disabled for the rest of the day.
+            </p>
+            <p className="mt-2 text-sm text-text-muted">
+              An admin can increase the daily calls goal in management if more calls are needed today.
+            </p>
+          </section>
+          <div>
+            <Button variant="outline" onClick={() => router.push("/dashboard")}>
+              Back to Dashboard
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-full bg-canvas pb-20">
@@ -1275,9 +1449,22 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                       </div>
                     ) : (
                       transcripts.map((t, i) => (
-                        <div key={`${i}-${t.timestamp}`} className={t.speaker === "rep" ? "text-right" : "text-left"}>
-                          <span className="text-xs font-medium text-text-muted">{t.speaker === "rep" ? "Rep" : "Customer"}</span>
-                          <p className={`mt-0.5 text-sm ${t.speaker === "rep" ? "text-accent-green bg-accent-green/10 rounded-lg px-3 py-2 inline-block" : "text-text-secondary bg-subtle rounded-lg px-3 py-2 inline-block"}`}>
+                        <div
+                          key={`${i}-${t.timestamp}`}
+                          className={t.speaker === "rep" ? "text-right" : "text-left"}
+                        >
+                          <span className="text-xs font-medium text-text-muted">
+                            {t.speaker === "rep" ? "Rep" : t.speaker === "ai" ? "AI" : "Customer"}
+                          </span>
+                          <p
+                            className={`mt-0.5 inline-block rounded-lg px-3 py-2 text-sm ${
+                              t.speaker === "rep"
+                                ? "bg-accent-green/10 text-accent-green"
+                                : t.speaker === "ai"
+                                  ? "bg-accent-blue/10 text-accent-blue-light"
+                                  : "bg-subtle text-text-secondary"
+                            }`}
+                          >
                             {t.text || ""}
                           </p>
                         </div>
@@ -1376,7 +1563,13 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                     <p className="text-sm font-medium text-text-secondary">Quick Answers:</p>
                     <div className="flex flex-wrap gap-2">
                       {QUICK_ANSWERS.map((q) => (
-                        <button key={q} type="button" className="rounded-lg border border-border-default bg-surface px-3 py-2 text-left text-sm font-medium text-text-secondary hover:bg-subtle">
+                        <button
+                          key={q}
+                          type="button"
+                          onClick={() => submitAssistantReply(q)}
+                          disabled={!isActive || !currentCallId || assistantReplyLoading}
+                          className="rounded-lg border border-border-default bg-surface px-3 py-2 text-left text-sm font-medium text-text-secondary hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-60"
+                        >
                           {q}
                         </button>
                       ))}
@@ -1384,16 +1577,33 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                     <div className="flex gap-2">
                       <input
                         type="text"
+                        value={assistantQuery}
+                        onChange={(e) => setAssistantQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void submitAssistantReply(assistantQuery);
+                          }
+                        }}
+                        disabled={!isActive || !currentCallId || assistantReplyLoading}
                         placeholder="Ask anything about your product"
                         className="min-w-0 flex-1 rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-blue focus:outline-none focus:ring-1 focus:ring-border-focus"
                       />
-                      <button type="button" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-blue text-white hover:bg-accent-blue/90">
+                      <button
+                        type="button"
+                        onClick={() => void submitAssistantReply(assistantQuery)}
+                        disabled={!isActive || !currentCallId || !assistantQuery.trim() || assistantReplyLoading}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-blue text-white hover:bg-accent-blue/90 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
                         <Search className="h-5 w-5" />
                       </button>
                     </div>
                     <p className="flex items-center justify-center gap-1.5 text-xs text-text-muted">
-                      <Sparkles className="h-3.5 w-3.5" /> STT stream (AssemblyAI) + RAG suggestions during the call
+                      <Sparkles className="h-3.5 w-3.5" /> Human speech uses AssemblyAI, while AI replies are injected from raw text before speech synthesis
                     </p>
+                    {assistantReplyLoading && (
+                      <p className="text-center text-xs text-text-muted">Generating AI reply…</p>
+                    )}
                   </div>
                 </section>
               </div>
@@ -1488,7 +1698,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                         className="w-full appearance-none rounded-lg border border-border-strong bg-surface py-2.5 pl-3 pr-10 text-sm text-text-primary focus:border-accent-blue focus:outline-none focus:ring-1 focus:ring-border-focus"
                       >
                         <option value="">Select outcome</option>
-                        {CALL_OUTCOMES.map((o) => (
+                        {callOutcomeOptions.map((o) => (
                           <option key={o} value={o}>
                             {o}
                           </option>
@@ -1509,7 +1719,16 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                   </div>
                 </div>
                 <div className="flex justify-end gap-3 border-t border-border-default px-5 py-4">
-                  <Button variant="outline" className="border-border-strong text-text-secondary hover:bg-subtle" onClick={resetToDialer}>
+                  <Button
+                    variant="outline"
+                    className="border-border-strong text-text-secondary hover:bg-subtle"
+                    onClick={async () => {
+                      if (currentCallId) {
+                        await persistCompletedCall(currentCallId);
+                      }
+                      resetToDialer();
+                    }}
+                  >
                     Discard
                   </Button>
                   <Button
