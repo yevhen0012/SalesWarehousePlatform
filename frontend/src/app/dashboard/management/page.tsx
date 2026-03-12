@@ -18,19 +18,19 @@ export default function ManagementPage() {
 
   return (
     <div className="mx-auto w-full max-w-7xl p-4 sm:p-6 lg:p-8">
-      {/* Hero section - matches Campaign Command Center */}
-      <section className="rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-violet-700 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      {/* Hero section */}
+      <section className="rounded-lg bg-elevated px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <div className="mx-auto max-w-7xl">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/20 sm:h-12 sm:w-12">
-                <Shield className="h-6 w-6 text-white sm:h-7 sm:w-7" />
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-blue/20 sm:h-12 sm:w-12">
+                <Shield className="h-6 w-6 text-accent-blue-light sm:h-7 sm:w-7" />
               </div>
               <div className="min-w-0">
-                <h1 className="text-xl font-bold text-white sm:text-2xl lg:text-3xl truncate">
+                <h1 className="text-page-title truncate">
                   Roles & Organizations
                 </h1>
-                <p className="text-sm text-white/90 sm:text-base">Manage organizations and platform roles</p>
+                <p className="text-sm text-text-secondary sm:text-base">Manage organizations and platform roles</p>
               </div>
             </div>
           </div>
@@ -40,16 +40,16 @@ export default function ManagementPage() {
       {/* Content section */}
       <section className="flex-1 py-6 sm:py-8">
         <div className="mx-auto w-full">
-          {/* Tabs - matches dashboard style */}
-          <div className="border-b border-zinc-200 dark:border-zinc-700">
+          {/* Tabs */}
+          <div className="border-b border-border-default">
             <nav className="-mb-px flex flex-wrap gap-x-6 gap-y-2 sm:gap-x-8" aria-label="Tabs">
               <button
                 type="button"
                 onClick={() => setTab("orgs")}
                 className={`whitespace-nowrap border-b-2 py-4 text-sm font-medium transition-colors ${
                   tab === "orgs"
-                    ? "border-emerald-500 text-emerald-600 dark:text-emerald-400"
-                    : "border-transparent text-zinc-500 hover:border-zinc-300 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300"
+                    ? "border-accent-green text-accent-green"
+                    : "border-transparent text-text-muted hover:border-border-default hover:text-text-secondary"
                 }`}
               >
                 Organizations
@@ -59,8 +59,8 @@ export default function ManagementPage() {
                 onClick={() => setTab("users")}
                 className={`whitespace-nowrap border-b-2 py-4 text-sm font-medium transition-colors ${
                   tab === "users"
-                    ? "border-emerald-500 text-emerald-600 dark:text-emerald-400"
-                    : "border-transparent text-zinc-500 hover:border-zinc-300 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300"
+                    ? "border-accent-green text-accent-green"
+                    : "border-transparent text-text-muted hover:border-border-default hover:text-text-secondary"
                 }`}
               >
                 User Management
@@ -71,8 +71,8 @@ export default function ManagementPage() {
                   onClick={() => setTab("roles-permissions")}
                   className={`whitespace-nowrap border-b-2 py-4 text-sm font-medium transition-colors ${
                     tab === "roles-permissions"
-                      ? "border-emerald-500 text-emerald-600 dark:text-emerald-400"
-                      : "border-transparent text-zinc-500 hover:border-zinc-300 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300"
+                      ? "border-accent-green text-accent-green"
+                      : "border-transparent text-text-muted hover:border-border-default hover:text-text-secondary"
                   }`}
                 >
                   Roles & Permissions
@@ -88,12 +88,12 @@ export default function ManagementPage() {
               showUsersTab ? (
                 <UsersTab />
               ) : (
-                <div className="flex min-h-[40vh] flex-col items-center justify-center gap-4 rounded-xl border border-zinc-200 bg-zinc-50/50 p-8 dark:border-zinc-700 dark:bg-zinc-800/30">
-                  <div className="rounded-full bg-amber-100 p-4 dark:bg-amber-900/30">
-                    <Shield className="h-12 w-12 text-amber-600 dark:text-amber-400" />
+                <div className="flex min-h-[40vh] flex-col items-center justify-center gap-4 rounded-lg border border-border-default bg-subtle p-8">
+                  <div className="rounded-full bg-accent-amber/10 p-4">
+                    <Shield className="h-12 w-12 text-accent-amber" />
                   </div>
-                  <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">Access restricted</h2>
-                  <p className="max-w-sm text-center text-sm text-zinc-500 dark:text-zinc-400">
+                  <h2 className="text-lg font-semibold text-text-primary">Access restricted</h2>
+                  <p className="max-w-sm text-center text-sm text-text-muted">
                     User management is only available to Super Admins. Contact your platform
                     administrator to request access.
                   </p>

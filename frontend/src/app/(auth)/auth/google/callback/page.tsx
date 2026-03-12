@@ -44,19 +44,19 @@ function GoogleCallbackContent() {
 
   if (status === "loading") {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F8F9FA]">
-        <p className="text-gray-600">Signing you in…</p>
+      <div className="flex min-h-screen items-center justify-center bg-canvas">
+        <p className="text-text-muted">Signing you in…</p>
       </div>
     );
   }
 
   if (status === "error") {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#F8F9FA] p-4">
-        <p className="text-center text-red-600">{error}</p>
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-canvas p-4">
+        <p className="text-center text-accent-red">{error}</p>
         <a
           href="/login"
-          className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
+          className="rounded-lg bg-elevated px-4 py-2 text-sm font-medium text-text-primary hover:bg-subtle"
         >
           Back to sign in
         </a>
@@ -71,8 +71,8 @@ export default function GoogleCallbackPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#F8F9FA]">
-          <p className="text-gray-600">Signing you in…</p>
+        <div className="flex min-h-screen items-center justify-center bg-canvas">
+          <p className="text-text-muted">Signing you in…</p>
         </div>
       }
     >

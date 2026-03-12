@@ -82,7 +82,7 @@ export default function ResetPasswordPage() {
       <AuthCard>
         <div className="flex flex-col gap-6 text-center">
           <SwpLogo />
-          <p className="text-gray-600">Verifying reset link…</p>
+          <p className="text-text-muted">Verifying reset link…</p>
         </div>
       </AuthCard>
     );
@@ -93,17 +93,17 @@ export default function ResetPasswordPage() {
       <AuthCard>
         <div className="flex flex-col gap-6 text-center">
           <SwpLogo />
-          <h1 className="text-2xl font-bold text-black">Invalid or expired link</h1>
-          <p className="text-gray-600">
+          <h1 className="text-2xl font-bold text-text-primary">Invalid or expired link</h1>
+          <p className="text-text-muted">
             This password reset link may have expired. Request a new one below.
           </p>
           <Link
             href="/forgot-password"
-            className="rounded-lg bg-gray-900 px-4 py-3 text-center text-sm font-medium text-white hover:bg-gray-800"
+            className="rounded-lg bg-elevated px-4 py-3 text-center text-sm font-medium text-text-primary hover:bg-subtle"
           >
             Request new reset link
           </Link>
-          <Link href="/login" className="text-sm font-medium text-gray-600 hover:text-gray-900">
+          <Link href="/login" className="text-sm font-medium text-text-muted hover:text-text-primary">
             Back to sign in
           </Link>
         </div>
@@ -117,10 +117,10 @@ export default function ResetPasswordPage() {
         <div className="flex flex-col gap-6 text-center">
           <SwpLogo />
           <div className="flex justify-center">
-            <CheckCircle2 className="h-16 w-16 text-emerald-500" />
+            <CheckCircle2 className="h-16 w-16 text-accent-green" />
           </div>
-          <h1 className="text-2xl font-bold text-black">Password updated</h1>
-          <p className="text-gray-600">Taking you to the dashboard…</p>
+          <h1 className="text-2xl font-bold text-text-primary">Password updated</h1>
+          <p className="text-text-muted">Taking you to the dashboard…</p>
         </div>
       </AuthCard>
     );
@@ -131,14 +131,14 @@ export default function ResetPasswordPage() {
       <div className="flex flex-col gap-6">
         <Link
           href="/login"
-          className="inline-flex gap-1 text-sm font-medium text-gray-600 hover:text-gray-900 w-fit"
+          className="inline-flex gap-1 text-sm font-medium text-text-muted hover:text-text-primary w-fit"
         >
           ← Back to sign in
         </Link>
         <SwpLogo />
         <div className="text-center">
-          <h1 className="text-3xl font-bold text-black">Enter new password</h1>
-          <p className="mt-2 text-gray-600">
+          <h1 className="text-3xl font-bold text-text-primary">Enter new password</h1>
+          <p className="mt-2 text-text-muted">
             You received a password reset link. Enter your new password below.
           </p>
         </div>

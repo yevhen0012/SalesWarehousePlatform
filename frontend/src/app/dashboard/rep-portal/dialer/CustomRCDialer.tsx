@@ -284,36 +284,36 @@ export function CustomRCDialer({ callId, send, onCallActive, uploadAudio = true 
 
   if (status === "loading" || status === "idle") {
     return (
-      <div className="flex h-[600px] flex-col items-center justify-center gap-4 bg-gray-50 p-6">
-        <Loader2 className="h-8 w-8 animate-spin text-violet-600" />
-        <p className="text-sm text-gray-600">Starting Web Phone…</p>
+      <div className="flex h-[600px] flex-col items-center justify-center gap-4 bg-surface p-6">
+        <Loader2 className="h-8 w-8 animate-spin text-accent-blue" />
+        <p className="text-sm text-text-secondary">Starting Web Phone…</p>
       </div>
     );
   }
 
   if (status === "error") {
     return (
-      <div className="flex h-[600px] flex-col items-center justify-center gap-4 bg-red-50 p-6 text-center">
-        <PhoneOff className="h-10 w-10 text-red-500" />
-        <p className="text-sm font-medium text-red-800">Web Phone failed</p>
-        <p className="text-xs text-red-700">{errorMessage}</p>
+      <div className="flex h-[600px] flex-col items-center justify-center gap-4 bg-accent-red/10 p-6 text-center">
+        <PhoneOff className="h-10 w-10 text-accent-red" />
+        <p className="text-sm font-medium text-accent-red">Web Phone failed</p>
+        <p className="text-xs text-accent-red">{errorMessage}</p>
       </div>
     );
   }
 
   return (
-    <div className="flex h-[600px] flex-col bg-white">
-      <div className="border-b border-gray-100 p-4">
+    <div className="flex h-[600px] flex-col bg-canvas">
+      <div className="border-b border-border-default p-4">
         <input
           type="tel"
           placeholder="+1 234 567 8900 or +44 20 7123 4567"
           value={dialValue}
           onChange={(e) => setDialValue(e.target.value)}
-          className="w-full rounded-lg border border-gray-200 px-4 py-2 text-lg focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500"
+          className="w-full rounded-lg border border-border-default px-4 py-2 text-lg focus:border-accent-blue focus:outline-none focus:ring-1 focus:ring-border-focus"
         />
         {session ? (
           <div className="mt-3 flex items-center justify-between">
-            <span className="text-sm text-gray-600">
+            <span className="text-sm text-text-secondary">
               {session.state === "ringing" && session.direction === "inbound" ? "Incoming…" : "On call"}
               {session.remoteNumber ? ` · ${session.remoteNumber}` : ""}
             </span>
@@ -322,7 +322,7 @@ export function CustomRCDialer({ callId, send, onCallActive, uploadAudio = true 
                 <button
                   type="button"
                   onClick={handleAnswer}
-                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
+                  className="inline-flex items-center gap-1 rounded-lg bg-accent-green px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-green/90"
                 >
                   <Phone className="h-4 w-4" /> Answer
                 </button>
@@ -330,7 +330,7 @@ export function CustomRCDialer({ callId, send, onCallActive, uploadAudio = true 
               <button
                 type="button"
                 onClick={handleHangup}
-                className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700"
+                className="inline-flex items-center gap-1 rounded-lg bg-accent-red px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-red/90"
               >
                 <PhoneOff className="h-4 w-4" /> Hang up
               </button>
@@ -342,7 +342,7 @@ export function CustomRCDialer({ callId, send, onCallActive, uploadAudio = true 
             onClick={handleCall}
             disabled={dialValue.replace(/\D/g, "").length < 10}
             title="You can also type + and country code (e.g. +44 for UK)"
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-violet-600 py-2.5 text-sm font-medium text-white hover:bg-violet-700 disabled:opacity-50"
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-accent-blue py-2.5 text-sm font-medium text-white hover:bg-accent-blue/90 disabled:opacity-50"
           >
             <Phone className="h-4 w-4" /> Call
           </button>
@@ -354,14 +354,14 @@ export function CustomRCDialer({ callId, send, onCallActive, uploadAudio = true 
             key={digit}
             type="button"
             onClick={() => handleDial(digit)}
-            className="flex flex-col items-center justify-center rounded-xl border border-gray-200 bg-gray-50 py-4 text-xl font-medium text-gray-900 hover:bg-gray-100 active:bg-gray-200"
+            className="flex flex-col items-center justify-center rounded-xl border border-border-default bg-surface py-4 text-xl font-medium text-text-primary hover:bg-subtle active:bg-muted"
           >
             {digit}
-            {letters && <span className="text-[10px] text-gray-400">{letters}</span>}
+            {letters && <span className="text-[10px] text-text-muted">{letters}</span>}
           </button>
         ))}
       </div>
-      <p className="border-t border-gray-100 px-4 py-2 text-center text-[11px] text-gray-500">
+      <p className="border-t border-border-default px-4 py-2 text-center text-[11px] text-text-muted">
         Tap <strong>+</strong> for country code (e.g. +44 UK, +1 US) · Rep + customer audio to transcript
       </p>
     </div>

@@ -204,26 +204,26 @@ export default function SettingsPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[200px] items-center justify-center bg-white p-6 dark:bg-zinc-50">
-        <Loader2 className="h-8 w-8 animate-spin text-gray-500" />
+      <div className="flex min-h-[200px] items-center justify-center bg-canvas p-6">
+        <Loader2 className="h-8 w-8 animate-spin text-text-muted" />
       </div>
     );
   }
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
-    <div className="flex flex-col gap-4 bg-white p-4 dark:bg-zinc-50 sm:gap-6 sm:p-6">
+    <div className="min-h-full bg-canvas p-6">
+    <div className="mx-auto flex max-w-[1400px] flex-col gap-4 sm:gap-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-zinc-900">
+          <h1 className="text-page-title">
             Settings
           </h1>
-          <p className="mt-0.5 text-sm text-gray-500">
+          <p className="mt-0.5 text-sm text-text-muted">
             Manage your platform configuration
           </p>
         </div>
         <Button
-          className="mt-2 shrink-0 bg-gray-900 hover:bg-gray-800 sm:mt-0"
+          className="mt-2 shrink-0 bg-accent-blue hover:bg-accent-blue-light sm:mt-0"
           leftIcon={saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
           onClick={handleSave}
           disabled={saving}
@@ -241,8 +241,8 @@ export default function SettingsPage() {
               onClick={() => setActiveTab(tab.id)}
               className={`inline-flex shrink-0 items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
                 activeTab === tab.id
-                  ? "border-gray-300 bg-gray-200 text-gray-800 dark:border-zinc-600 dark:bg-zinc-600 dark:text-zinc-100"
-                  : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+                  ? "border-border-strong bg-elevated text-text-primary"
+                  : "border-border-default bg-surface text-text-secondary hover:bg-subtle"
               }`}
             >
               <tab.icon className="h-4 w-4 shrink-0" />
@@ -253,19 +253,18 @@ export default function SettingsPage() {
       </div>
 
       {activeTab === "profile" && (
-        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-zinc-200 dark:bg-white sm:p-6">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-zinc-900">Profile Settings</h2>
-          <p className="mt-0.5 text-sm text-gray-500">
+        <div className="rounded-lg border border-border-default bg-surface p-4 sm:p-6">
+          <h2 className="text-section-header">Profile Settings</h2>
+          <p className="mt-0.5 text-sm text-text-muted">
             Manage your personal account information
           </p>
           <div className="mt-6 flex flex-col gap-8">
-            {/* One row: photo + change button + remove button, full width, vertically centered */}
             <div className="flex w-full flex-row items-center gap-4">
-              <div className="relative flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-200 dark:bg-zinc-200">
+              <div className="relative flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-full bg-subtle">
                 {avatarUrl ? (
                   <img src={avatarUrl} alt="Profile" className="h-full w-full object-cover" />
                 ) : (
-                  <span className="text-3xl font-semibold text-gray-600 dark:text-zinc-600">
+                  <span className="text-3xl font-semibold text-text-muted">
                     {(fullName || user?.email)?.slice(0, 1).toUpperCase() ?? "?"}
                   </span>
                 )}
@@ -301,48 +300,47 @@ export default function SettingsPage() {
                     type="button"
                     leftIcon={<Trash2 className="h-4 w-4" />}
                     onClick={() => setAvatarUrl(null)}
-                    className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-950/30"
+                    className="text-accent-red hover:text-accent-red hover:bg-accent-red/10"
                   >
                     Remove photo
                   </Button>
                 )}
               </div>
             </div>
-            {/* Form fields: 2 columns */}
             <div className="grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-x-6 sm:gap-y-5">
               <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium text-gray-700 dark:text-zinc-700">Full Name</label>
+                <label className="text-sm font-medium text-text-secondary">Full Name</label>
                 <input
                   type="text"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500 dark:border-zinc-300 dark:bg-white dark:text-zinc-900"
+                  className="h-10 w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-text-primary focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus"
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium text-gray-700 dark:text-zinc-700">Email</label>
+                <label className="text-sm font-medium text-text-secondary">Email</label>
                 <input
                   type="email"
                   value={user?.email ?? ""}
                   disabled
-                  className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 dark:placeholder-zinc-500"
+                  className="h-10 w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-text-primary focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus disabled:cursor-not-allowed disabled:opacity-60"
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium text-gray-700 dark:text-zinc-700">Role</label>
+                <label className="text-sm font-medium text-text-secondary">Role</label>
                 <input
                   type="text"
                   value={getPlatformRoleLabel(user?.platformRole) ?? "—"}
                   disabled
-                  className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 dark:placeholder-zinc-500"
+                  className="h-10 w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-text-primary focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus disabled:cursor-not-allowed disabled:opacity-60"
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium text-gray-700 dark:text-zinc-700">Timezone</label>
+                <label className="text-sm font-medium text-text-secondary">Timezone</label>
                 <select
                   value={timezone}
                   onChange={(e) => setTimezone(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500 dark:border-zinc-300 dark:bg-white dark:text-zinc-900"
+                  className="h-10 w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-text-primary focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus"
                 >
                   {TIMEZONES.map((tz) => (
                     <option key={tz.value} value={tz.value}>{tz.label}</option>
@@ -350,11 +348,11 @@ export default function SettingsPage() {
                 </select>
               </div>
               <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium text-gray-700 dark:text-zinc-700">Currency</label>
+                <label className="text-sm font-medium text-text-secondary">Currency</label>
                 <select
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500 dark:border-zinc-300 dark:bg-white dark:text-zinc-900"
+                  className="h-10 w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-text-primary focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus"
                 >
                   {CURRENCIES.map((c) => (
                     <option key={c.value} value={c.value}>{c.label}</option>
@@ -367,58 +365,58 @@ export default function SettingsPage() {
       )}
 
       {activeTab === "organization" && (
-        <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-zinc-200 dark:bg-zinc-900 sm:p-6">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-zinc-100">Organization Settings</h2>
-          <p className="mt-0.5 text-sm text-gray-500 dark:text-zinc-400">
+        <div className="rounded-lg border border-border-default bg-surface p-4 sm:p-6">
+          <h2 className="text-section-header">Organization Settings</h2>
+          <p className="mt-0.5 text-sm text-text-muted">
             Configure your organization details
           </p>
           {!orgId && (!orgs?.length || orgs.length === 0) ? (
-            <p className="mt-4 text-sm text-gray-500 dark:text-zinc-400">You are not in any organization yet.</p>
+            <p className="mt-4 text-sm text-text-muted">You are not in any organization yet.</p>
           ) : (
             <div className="mt-6 space-y-6">
               {!isOrgAdminForCurrentOrg && user?.platformRole !== "super_admin" && (
-                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                <p className="rounded-lg border border-accent-amber/30 bg-accent-amber/10 px-3 py-2 text-sm text-accent-amber">
                   Only organization admins can edit these settings. Your profile and notifications are still saved when you click Save.
                 </p>
               )}
               {orgs && orgs.length > 0 && (
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-zinc-300">Organization</label>
+                  <label className="block text-sm font-medium text-text-secondary">Organization</label>
                   <select
                     value={orgId ?? ""}
                     onChange={(e) => {
                       const id = e.target.value;
                       if (id) switchOrganization(id);
                     }}
-                    className="mt-1 w-full appearance-none rounded-lg border border-gray-300 bg-white px-3 py-2 pr-9 text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+                    className="mt-1 w-full appearance-none rounded-lg border border-border-default bg-surface px-3 py-2 pr-9 text-text-primary focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus"
                   >
                     <option value="">Select organization…</option>
                     {orgs.map((org) => (
                       <option key={org.id} value={org.id}>{org.name}</option>
                     ))}
                   </select>
-                  <p className="mt-1 text-xs text-gray-500 dark:text-zinc-400">Switch which organization to view and edit</p>
+                  <p className="mt-1 text-xs text-text-muted">Switch which organization to view and edit</p>
                 </div>
               )}
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-zinc-300">Organization Name</label>
+                <label className="block text-sm font-medium text-text-secondary">Organization Name</label>
                 <input
                   type="text"
                   value={orgName}
                   onChange={(e) => setOrgName(e.target.value)}
                   placeholder="e.g. SalesOS Enterprise"
                   disabled={!isOrgAdminForCurrentOrg}
-                  className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 dark:placeholder-zinc-500"
+                  className="mt-1 w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-text-primary placeholder:text-text-disabled focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus disabled:cursor-not-allowed disabled:opacity-60"
                 />
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-zinc-300">Industry</label>
+                  <label className="block text-sm font-medium text-text-secondary">Industry</label>
                   <select
                     value={industry}
                     onChange={(e) => setIndustry(e.target.value)}
                     disabled={!isOrgAdminForCurrentOrg}
-                    className="mt-1 w-full appearance-none rounded-lg border border-gray-300 bg-white px-3 py-2 pr-9 text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+                    className="mt-1 w-full appearance-none rounded-lg border border-border-default bg-surface px-3 py-2 pr-9 text-text-primary focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <option value="">Select industry</option>
                     {INDUSTRIES.map((i) => (
@@ -427,12 +425,12 @@ export default function SettingsPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-zinc-300">Company Size</label>
+                  <label className="block text-sm font-medium text-text-secondary">Company Size</label>
                   <select
                     value={companySize}
                     onChange={(e) => setCompanySize(e.target.value)}
                     disabled={!isOrgAdminForCurrentOrg}
-                    className="mt-1 w-full appearance-none rounded-lg border border-gray-300 bg-white px-3 py-2 pr-9 text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+                    className="mt-1 w-full appearance-none rounded-lg border border-border-default bg-surface px-3 py-2 pr-9 text-text-primary focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <option value="">Select size</option>
                     {COMPANY_SIZES.map((s) => (
@@ -447,9 +445,9 @@ export default function SettingsPage() {
       )}
 
       {activeTab === "notifications" && (
-        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-zinc-200 dark:bg-white sm:p-6">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-zinc-900">Notification Preferences</h2>
-          <p className="mt-0.5 text-sm text-gray-500">Choose how you want to be notified</p>
+        <div className="rounded-lg border border-border-default bg-surface p-4 sm:p-6">
+          <h2 className="text-section-header">Notification Preferences</h2>
+          <p className="mt-0.5 text-sm text-text-muted">Choose how you want to be notified</p>
           <ul className="mt-6 space-y-4">
             {[
               { id: "email", label: "Email Alerts", desc: "Receive important alerts via email", on: emailAlerts, set: setEmailAlerts },
@@ -457,19 +455,19 @@ export default function SettingsPage() {
               { id: "daily", label: "Daily Digest", desc: "Receive a daily summary of activities", on: dailyDigest, set: setDailyDigest },
               { id: "weekly", label: "Weekly Report", desc: "Receive weekly performance reports", on: weeklyReport, set: setWeeklyReport },
             ].map((opt) => (
-              <li key={opt.id} className="flex items-center justify-between rounded-lg border border-gray-200 bg-white p-4 dark:border-zinc-200 dark:bg-white">
+              <li key={opt.id} className="flex items-center justify-between rounded-lg border border-border-default bg-surface p-4">
                 <div>
-                  <p className="font-medium text-gray-900 dark:text-zinc-900">{opt.label}</p>
-                  <p className="text-sm text-gray-500">{opt.desc}</p>
+                  <p className="font-medium text-text-primary">{opt.label}</p>
+                  <p className="text-sm text-text-muted">{opt.desc}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => opt.set(!opt.on)}
-                  className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${opt.on ? "bg-gray-900 dark:bg-zinc-900" : "bg-gray-200 dark:bg-zinc-200"}`}
+                  className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${opt.on ? "bg-accent-blue" : "bg-muted-bg"}`}
                   role="switch"
                   aria-checked={opt.on}
                 >
-                  <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${opt.on ? "translate-x-5" : "translate-x-0"}`} />
+                  <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-text-primary transition-transform ${opt.on ? "translate-x-5" : "translate-x-0"}`} />
                 </button>
               </li>
             ))}
@@ -478,43 +476,43 @@ export default function SettingsPage() {
       )}
 
       {activeTab === "compliance" && (
-        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-zinc-200 dark:bg-white sm:p-6">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-zinc-900">Compliance Settings</h2>
-          <p className="mt-0.5 text-sm text-gray-500">Configure compliance monitoring and enforcement (org admin)</p>
+        <div className="rounded-lg border border-border-default bg-surface p-4 sm:p-6">
+          <h2 className="text-section-header">Compliance Settings</h2>
+          <p className="mt-0.5 text-sm text-text-muted">Configure compliance monitoring and enforcement (org admin)</p>
           {!orgId ? (
-            <p className="mt-4 text-sm text-gray-500">Organization required.</p>
+            <p className="mt-4 text-sm text-text-muted">Organization required.</p>
           ) : (
             <>
               {!isOrgAdminForCurrentOrg && user?.platformRole !== "super_admin" && (
-                <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                <p className="mt-4 rounded-lg border border-accent-amber/30 bg-accent-amber/10 px-3 py-2 text-sm text-accent-amber">
                   Only organization admins can edit these settings.
                 </p>
               )}
               <ul className="mt-6 space-y-4">
-              <li className="flex items-center justify-between rounded-lg border border-gray-200 bg-white p-4 dark:border-zinc-200 dark:bg-white">
+              <li className="flex items-center justify-between rounded-lg border border-border-default bg-surface p-4">
                 <div>
-                  <p className="font-medium text-gray-900 dark:text-zinc-900">Automatic Compliance Review</p>
-                  <p className="text-sm text-gray-500">Automatically review all calls for compliance</p>
+                  <p className="font-medium text-text-primary">Automatic Compliance Review</p>
+                  <p className="text-sm text-text-muted">Automatically review all calls for compliance</p>
                 </div>
-                <button type="button" onClick={() => setAutoReview(!autoReview)} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${autoReview ? "bg-gray-900 dark:bg-zinc-900" : "bg-gray-200 dark:bg-zinc-200"}`} role="switch" aria-checked={autoReview}>
-                  <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${autoReview ? "translate-x-5" : "translate-x-0"}`} />
+                <button type="button" onClick={() => setAutoReview(!autoReview)} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${autoReview ? "bg-accent-blue" : "bg-muted-bg"}`} role="switch" aria-checked={autoReview}>
+                  <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-text-primary transition-transform ${autoReview ? "translate-x-5" : "translate-x-0"}`} />
                 </button>
               </li>
-              <li className="flex items-center justify-between rounded-lg border border-gray-200 bg-white p-4 dark:border-zinc-200 dark:bg-white">
+              <li className="flex items-center justify-between rounded-lg border border-border-default bg-surface p-4">
                 <div>
-                  <p className="font-medium text-gray-900 dark:text-zinc-900">Require Disclosure</p>
-                  <p className="text-sm text-gray-500">Require disclosure statements on all calls</p>
+                  <p className="font-medium text-text-primary">Require Disclosure</p>
+                  <p className="text-sm text-text-muted">Require disclosure statements on all calls</p>
                 </div>
-                <button type="button" onClick={() => setRequireDisclosure(!requireDisclosure)} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${requireDisclosure ? "bg-gray-900 dark:bg-zinc-900" : "bg-gray-200 dark:bg-zinc-200"}`} role="switch" aria-checked={requireDisclosure}>
-                  <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${requireDisclosure ? "translate-x-5" : "translate-x-0"}`} />
+                <button type="button" onClick={() => setRequireDisclosure(!requireDisclosure)} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${requireDisclosure ? "bg-accent-blue" : "bg-muted-bg"}`} role="switch" aria-checked={requireDisclosure}>
+                  <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-text-primary transition-transform ${requireDisclosure ? "translate-x-5" : "translate-x-0"}`} />
                 </button>
               </li>
-              <li className="flex items-center justify-between rounded-lg border border-gray-200 bg-white p-4 dark:border-zinc-200 dark:bg-white">
+              <li className="flex items-center justify-between rounded-lg border border-border-default bg-surface p-4">
                 <div>
-                  <p className="font-medium text-gray-900 dark:text-zinc-900">Auto-Flag Threshold</p>
-                  <p className="text-sm text-gray-500">Flag calls below this compliance score</p>
+                  <p className="font-medium text-text-primary">Auto-Flag Threshold</p>
+                  <p className="text-sm text-text-muted">Flag calls below this compliance score</p>
                 </div>
-                <input type="number" min={0} max={100} value={autoFlagThreshold} onChange={(e) => setAutoFlagThreshold(parseInt(e.target.value, 10) || 0)} className="w-20 rounded-lg border border-gray-300 bg-white px-3 py-2 text-center text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500 dark:border-zinc-300 dark:bg-white dark:text-zinc-900" />
+                <input type="number" min={0} max={100} value={autoFlagThreshold} onChange={(e) => setAutoFlagThreshold(parseInt(e.target.value, 10) || 0)} className="w-20 rounded-lg border border-border-default bg-surface px-3 py-2 text-center text-text-primary focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus" />
               </li>
             </ul>
             </>
@@ -523,40 +521,40 @@ export default function SettingsPage() {
       )}
 
       {activeTab === "quality" && (
-        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-zinc-200 dark:bg-white sm:p-6">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-zinc-900">Quality Assurance Settings</h2>
-          <p className="mt-0.5 text-sm text-gray-500">Configure QA thresholds and automation (org admin)</p>
+        <div className="rounded-lg border border-border-default bg-surface p-4 sm:p-6">
+          <h2 className="text-section-header">Quality Assurance Settings</h2>
+          <p className="mt-0.5 text-sm text-text-muted">Configure QA thresholds and automation (org admin)</p>
           {!orgId ? (
-            <p className="mt-4 text-sm text-gray-500">Organization required.</p>
+            <p className="mt-4 text-sm text-text-muted">Organization required.</p>
           ) : (
             <>
               {!isOrgAdminForCurrentOrg && user?.platformRole !== "super_admin" && (
-                <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                <p className="mt-4 rounded-lg border border-accent-amber/30 bg-accent-amber/10 px-3 py-2 text-sm text-accent-amber">
                   Only organization admins can edit these settings.
                 </p>
               )}
               <ul className="mt-6 space-y-4">
-              <li className="flex items-center justify-between rounded-lg border border-gray-200 bg-white p-4 dark:border-zinc-200 dark:bg-white">
+              <li className="flex items-center justify-between rounded-lg border border-border-default bg-surface p-4">
                 <div>
-                  <p className="font-medium text-gray-900 dark:text-zinc-900">Minimum QA Score</p>
-                  <p className="text-sm text-gray-500">Minimum acceptable QA score for calls</p>
+                  <p className="font-medium text-text-primary">Minimum QA Score</p>
+                  <p className="text-sm text-text-muted">Minimum acceptable QA score for calls</p>
                 </div>
-                <input type="number" min={0} max={100} value={minQaScore} onChange={(e) => setMinQaScore(parseInt(e.target.value, 10) || 0)} className="w-20 rounded-lg border border-gray-300 bg-white px-3 py-2 text-center text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500 dark:border-zinc-300 dark:bg-white dark:text-zinc-900" />
+                <input type="number" min={0} max={100} value={minQaScore} onChange={(e) => setMinQaScore(parseInt(e.target.value, 10) || 0)} className="w-20 rounded-lg border border-border-default bg-surface px-3 py-2 text-center text-text-primary focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus" />
               </li>
-              <li className="flex items-center justify-between rounded-lg border border-gray-200 bg-white p-4 dark:border-zinc-200 dark:bg-white">
+              <li className="flex items-center justify-between rounded-lg border border-border-default bg-surface p-4">
                 <div>
-                  <p className="font-medium text-gray-900 dark:text-zinc-900">Auto-Approve Threshold</p>
-                  <p className="text-sm text-gray-500">Automatically approve calls above this score</p>
+                  <p className="font-medium text-text-primary">Auto-Approve Threshold</p>
+                  <p className="text-sm text-text-muted">Automatically approve calls above this score</p>
                 </div>
-                <input type="number" min={0} max={100} value={autoApproveThreshold} onChange={(e) => setAutoApproveThreshold(parseInt(e.target.value, 10) || 0)} className="w-20 rounded-lg border border-gray-300 bg-white px-3 py-2 text-center text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500 dark:border-zinc-300 dark:bg-white dark:text-zinc-900" />
+                <input type="number" min={0} max={100} value={autoApproveThreshold} onChange={(e) => setAutoApproveThreshold(parseInt(e.target.value, 10) || 0)} className="w-20 rounded-lg border border-border-default bg-surface px-3 py-2 text-center text-text-primary focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus" />
               </li>
-              <li className="flex items-center justify-between rounded-lg border border-gray-200 bg-white p-4 dark:border-zinc-200 dark:bg-white">
+              <li className="flex items-center justify-between rounded-lg border border-border-default bg-surface p-4">
                 <div>
-                  <p className="font-medium text-gray-900 dark:text-zinc-900">Enable Escalation</p>
-                  <p className="text-sm text-gray-500">Allow escalation of low-quality calls to supervisors</p>
+                  <p className="font-medium text-text-primary">Enable Escalation</p>
+                  <p className="text-sm text-text-muted">Allow escalation of low-quality calls to supervisors</p>
                 </div>
-                <button type="button" onClick={() => setEnableEscalation(!enableEscalation)} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${enableEscalation ? "bg-gray-900 dark:bg-zinc-900" : "bg-gray-200 dark:bg-zinc-200"}`} role="switch" aria-checked={enableEscalation}>
-                  <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${enableEscalation ? "translate-x-5" : "translate-x-0"}`} />
+                <button type="button" onClick={() => setEnableEscalation(!enableEscalation)} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${enableEscalation ? "bg-accent-blue" : "bg-muted-bg"}`} role="switch" aria-checked={enableEscalation}>
+                  <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-text-primary transition-transform ${enableEscalation ? "translate-x-5" : "translate-x-0"}`} />
                 </button>
               </li>
             </ul>

@@ -60,8 +60,8 @@ function AcceptInviteContent() {
 
   if (!token) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F8F9FA]">
-        <p className="text-gray-600">Redirecting…</p>
+      <div className="flex min-h-screen items-center justify-center bg-canvas">
+        <p className="text-text-muted">Redirecting…</p>
       </div>
     );
   }
@@ -70,11 +70,11 @@ function AcceptInviteContent() {
     <AuthCard>
       <div className="flex flex-col gap-6 text-center">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900">
+          <h1 className="text-2xl font-bold tracking-tight text-text-primary">
             Set your password
           </h1>
-          <p className="mt-1 text-sm text-gray-500">
-            You’ve been invited to join. Create a password to finish your account.
+          <p className="mt-1 text-sm text-text-muted">
+            You've been invited to join. Create a password to finish your account.
           </p>
         </div>
 
@@ -89,7 +89,7 @@ function AcceptInviteContent() {
               if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
               if (formError) setFormError(null);
             }}
-            leftIcon={<Lock className="h-5 w-5 text-gray-400" />}
+            leftIcon={<Lock className="h-5 w-5 text-text-muted" />}
             error={errors.password}
             autoComplete="new-password"
           />
@@ -103,13 +103,13 @@ function AcceptInviteContent() {
               if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: undefined }));
               if (formError) setFormError(null);
             }}
-            leftIcon={<Lock className="h-5 w-5 text-gray-400" />}
+            leftIcon={<Lock className="h-5 w-5 text-text-muted" />}
             error={errors.confirmPassword}
             autoComplete="new-password"
           />
           {formError && (
             <div
-              className="w-full rounded-lg border border-red-200 bg-red-50 py-3 text-center text-sm font-medium text-red-600"
+              className="w-full rounded-lg border border-accent-red/30 bg-accent-red/10 py-3 text-center text-sm font-medium text-accent-red"
               role="alert"
             >
               {formError}
@@ -126,7 +126,7 @@ function AcceptInviteContent() {
           </Button>
         </form>
 
-        <Link href="/login" className="text-sm text-gray-600 hover:text-gray-900">
+        <Link href="/login" className="text-sm text-text-muted hover:text-text-primary">
           Already have an account? Sign in
         </Link>
       </div>
@@ -138,8 +138,8 @@ export default function AcceptInvitePage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#F8F9FA]">
-          <p className="text-gray-600">Loading…</p>
+        <div className="flex min-h-screen items-center justify-center bg-canvas">
+          <p className="text-text-muted">Loading…</p>
         </div>
       }
     >

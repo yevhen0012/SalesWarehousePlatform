@@ -4,8 +4,10 @@ import { CallCenterOutboundView } from "@/components/dashboard/CallCenterOutboun
 
 export default function CallCenterPage() {
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
-      <CallCenterOutboundView />
+    <div className="min-h-full bg-canvas p-6">
+      <div className="mx-auto max-w-[1400px]">
+        <CallCenterOutboundView />
+      </div>
     </div>
   );
 }

@@ -18,13 +18,6 @@ const variantMap = {
   ghost: "ghost",
 } as const;
 
-const variantOverrides = {
-  primary: "bg-[#1a1d29] text-white shadow hover:bg-[#252836] focus-visible:ring-[#1a1d29]",
-  secondary: "bg-white border border-gray-300 text-gray-700 shadow-sm hover:bg-gray-50 focus-visible:ring-gray-400",
-  outline: "border border-gray-300 bg-white text-gray-900 hover:bg-gray-50 focus-visible:ring-gray-400",
-  ghost: "text-gray-700 hover:bg-gray-100 focus-visible:ring-gray-400",
-} as const;
-
 const sizeMap = { sm: "sm" as const, md: "default" as const, lg: "lg" as const };
 
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(
@@ -45,10 +38,10 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         variant={variantMap[variant]}
         size={sizeMap[size]}
-        className={cn(variantOverrides[variant], fullWidth && "w-full", className)}
+        className={cn(fullWidth && "w-full", className)}
         {...props}
       >
-        {leftIcon && <span className="shrink-0 [&_svg]:size-5">{leftIcon}</span>}
+        {leftIcon && <span className="shrink-0 [&_svg]:size-4">{leftIcon}</span>}
         {children}
       </ShadcnButton>
     );

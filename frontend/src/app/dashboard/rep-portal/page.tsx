@@ -11,7 +11,7 @@ export default function RepPortalPage() {
   }, [router]);
   return (
     <div className="flex min-h-[200px] items-center justify-center">
-      <p className="text-sm text-gray-500">Redirecting to Dashboard…</p>
+      <p className="text-sm text-text-muted">Redirecting to Dashboard…</p>
     </div>
   );
 }

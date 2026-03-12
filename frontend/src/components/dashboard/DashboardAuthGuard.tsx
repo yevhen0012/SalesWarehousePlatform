@@ -30,9 +30,9 @@ export function DashboardAuthGuard({ children }: { children: ReactNode }) {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-50 dark:bg-zinc-950">
-        <div className="flex flex-col items-center gap-3 text-zinc-500">
-          <Loader2 className="h-8 w-8 animate-spin" />
+      <div className="flex min-h-screen items-center justify-center bg-canvas">
+        <div className="flex flex-col items-center gap-3 text-text-muted">
+          <Loader2 className="h-6 w-6 animate-spin" />
           <span className="text-sm">Loading…</span>
         </div>
       </div>

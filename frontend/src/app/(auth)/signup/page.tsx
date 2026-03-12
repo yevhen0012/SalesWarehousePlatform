@@ -63,13 +63,13 @@ export default function SignupPage() {
       <div className="flex flex-col gap-6">
         <Link
           href="/login"
-          className="inline-flex items-center gap-1 text-sm font-medium text-gray-700 hover:text-gray-900 w-fit"
+          className="inline-flex items-center gap-1 text-sm font-medium text-text-secondary hover:text-text-primary w-fit"
         >
           ← Back to sign in
         </Link>
 
         <SwpLogo />
-        <h1 className="text-3xl font-bold text-gray-900 text-center">
+        <h1 className="text-3xl font-bold text-text-primary text-center">
           Create your account
         </h1>
 
@@ -87,7 +87,7 @@ export default function SignupPage() {
             leftIcon={<Mail className="h-5 w-5" />}
             error={errors.email}
             autoComplete="email"
-            className="bg-blue-50/70 border-gray-300 focus:bg-white"
+            className="bg-muted-bg border-border-default focus:bg-elevated"
           />
           <Input
             label="Password"
@@ -122,10 +122,10 @@ export default function SignupPage() {
           />
           {formError && (
             <div
-              className="flex w-full items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-3 text-sm font-medium text-red-600"
+              className="flex w-full items-center gap-3 rounded-lg border border-accent-red/30 bg-accent-red/10 px-3 py-3 text-sm font-medium text-accent-red"
               role="alert"
             >
-              <AlertCircle className="h-5 w-5 shrink-0 text-red-500" />
+              <AlertCircle className="h-5 w-5 shrink-0 text-accent-red" />
               <span>{formError}</span>
             </div>
           )}

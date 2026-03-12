@@ -16,18 +16,18 @@ import { Button } from "@/components/ui/Button";
 export function CampaignCommandCenter() {
   return (
     <>
-      <section className="bg-gradient-to-r from-indigo-600 via-purple-600 to-violet-700 px-6 py-8 lg:px-8">
+      <section className="bg-elevated px-6 py-8 lg:px-8">
         <div className="mx-auto max-w-7xl">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-white/20">
-                <Zap className="h-7 w-7 text-white" />
+              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-accent-blue/20">
+                <Zap className="h-7 w-7 text-accent-blue-light" />
               </div>
               <div>
-                <h1 className="text-2xl font-bold text-white sm:text-3xl">
+                <h1 className="text-page-title">
                   Campaign Command Center
                 </h1>
-                <p className="text-white/90">TechCorp Solutions</p>
+                <p className="text-text-secondary">TechCorp Solutions</p>
               </div>
             </div>
             <div className="flex gap-3">
@@ -35,7 +35,7 @@ export function CampaignCommandCenter() {
                 variant="outline"
                 size="md"
                 leftIcon={<Plus className="h-4 w-4" />}
-                className="border-white/50 text-white hover:bg-white/10 hover:text-white"
+                className="border-border-default text-text-secondary hover:bg-subtle hover:text-text-primary"
               >
                 New Request
               </Button>
@@ -43,7 +43,7 @@ export function CampaignCommandCenter() {
                 variant="outline"
                 size="md"
                 leftIcon={<Download className="h-4 w-4" />}
-                className="border-white/50 text-white hover:bg-white/10 hover:text-white"
+                className="border-border-default text-text-secondary hover:bg-subtle hover:text-text-primary"
               >
                 Export Report
               </Button>
@@ -83,7 +83,7 @@ export function CampaignCommandCenter() {
 
       <section className="flex-1 px-6 py-8 lg:px-8">
         <div className="mx-auto max-w-7xl">
-          <div className="border-b border-zinc-200 dark:border-zinc-700">
+          <div className="border-b border-border-default">
             <nav className="-mb-px flex gap-8" aria-label="Tabs">
               {[
                 { name: "My Campaigns", href: "#", current: true },
@@ -97,8 +97,8 @@ export function CampaignCommandCenter() {
                   href={tab.href}
                   className={`whitespace-nowrap border-b-2 py-4 text-sm font-medium transition-colors ${
                     tab.current
-                      ? "border-emerald-500 text-emerald-600 dark:text-emerald-400"
-                      : "border-transparent text-zinc-500 hover:border-zinc-300 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300"
+                      ? "border-accent-green text-accent-green"
+                      : "border-transparent text-text-muted hover:border-border-default hover:text-text-secondary"
                   }`}
                 >
                   {tab.name}
@@ -109,10 +109,10 @@ export function CampaignCommandCenter() {
 
           <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">
+              <h2 className="text-section-header">
                 Your Campaigns
               </h2>
-              <p className="mt-1 text-zinc-600 dark:text-zinc-400">
+              <p className="mt-1 text-text-secondary">
                 Manage and monitor all your active campaigns
               </p>
             </div>
@@ -168,7 +168,7 @@ export function CampaignCommandCenter() {
 
       <Link
         href="#"
-        className="fixed bottom-8 right-8 flex h-14 w-14 items-center justify-center rounded-full bg-violet-600 text-white shadow-lg transition-transform hover:scale-105 hover:bg-violet-500"
+        className="fixed bottom-8 right-8 flex h-14 w-14 items-center justify-center rounded-full bg-accent-blue text-white transition-transform hover:scale-105 hover:bg-accent-blue-light"
         aria-label="Quick action"
       >
         <span className="text-xl font-bold">D</span>

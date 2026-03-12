@@ -5,8 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
-  Zap,
-  BarChart3,
+  BarChart2,
   Users,
   Building2,
   FileCheck,
@@ -17,9 +16,8 @@ import {
   ChevronDown,
   ChevronUp,
   LogOut,
-  Shield,
+  ShieldCheck,
   GraduationCap,
-  ClipboardCheck,
   Settings,
   ClipboardList,
   MessageCircle,
@@ -29,18 +27,19 @@ import {
   Monitor,
   PhoneOutgoing,
   PhoneIncoming,
+  PhoneCall,
   BookOpen,
   Award,
   CheckCircle,
   TrendingUp,
   Activity,
   Share2,
-  ShieldCheck,
   AlertTriangle,
   X,
   UserCog,
   PanelLeftClose,
   PanelLeftOpen,
+  Lock,
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { useUser } from "@/contexts/UserContext";
@@ -54,8 +53,8 @@ type NavItem = {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   subItems: SubNavItem[];
-  /** Minimum role to see this item: rep (all), admin, super_admin */
   minRole?: PlatformRole;
+  section?: string;
 };
 
 const talentSubNav: SubNavItem[] = [
@@ -70,7 +69,7 @@ const talentSubNav: SubNavItem[] = [
 const campaignsSubNav: SubNavItem[] = [
   { href: "/dashboard/campaigns", label: "All Campaigns", icon: List },
   { href: "/dashboard/campaigns/monitor", label: "Campaign Monitor", icon: Monitor },
-  { href: "/dashboard/campaigns/surge-pricing", label: "Surge Pricing Offers", icon: Megaphone },
+  { href: "/dashboard/campaigns/surge-pricing", label: "Surge Pricing", icon: Megaphone },
   { href: "/dashboard/campaigns/ai-assignments", label: "AI Assignments", icon: Brain },
 ];
 
@@ -99,25 +98,25 @@ const analyticsSubNav: SubNavItem[] = [
 ];
 
 const mainNav: NavItem[] = [
-  // { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, subItems: [], minRole: "rep" },
-  { href: "/dashboard/rep-portal", label: "Rep Portal", icon: Users, subItems: [], minRole: "rep" },
-  { href: "/dashboard/command-center", label: "Client Command Center", icon: Settings, subItems: [], minRole: "admin" },
-  { href: "/dashboard/metrics", label: "Business Metrics", icon: BarChart3, subItems: [], minRole: "admin" },
-  { href: "/dashboard/talent", label: "Talent", icon: Users, subItems: talentSubNav, minRole: "admin" },
-  { href: "/dashboard/clients", label: "Clients", icon: Building2, subItems: [], minRole: "admin" },
-  { href: "/dashboard/quote-approvals", label: "Quote Approvals", icon: FileCheck, subItems: [], minRole: "admin" },
-  { href: "/dashboard/campaigns", label: "Campaigns", icon: Megaphone, subItems: campaignsSubNav, minRole: "admin" },
-  { href: "/dashboard/call-center", label: "Call Center", icon: Phone, subItems: callCenterSubNav, minRole: "rep" },
-  { href: "/dashboard/ai-coaching", label: "AI Coaching", icon: Brain, subItems: [], minRole: "admin" },
-  { href: "/dashboard/ai-lead", label: "AI Lead Engagement", icon: Bolt, subItems: [], minRole: "admin" },
-  { href: "/dashboard/training", label: "Training", icon: GraduationCap, subItems: trainingSubNav, minRole: "admin" },
-  { href: "/dashboard/compliance", label: "Compliance", icon: Shield, subItems: complianceSubNav, minRole: "admin" },
-  { href: "/dashboard/quality-assurance", label: "Quality Assurance", icon: ShieldCheck, subItems: [], minRole: "admin" },
-  { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3, subItems: analyticsSubNav, minRole: "admin" },
-  { href: "/dashboard/knowledge-base", label: "Knowledge Base", icon: BookOpen, subItems: [], minRole: "admin" },
-  { href: "/dashboard/social-feed", label: "Social Feed", icon: Share2, subItems: [], minRole: "admin" },
-  { href: "/dashboard/management", label: "Management", icon: UserCog, subItems: [], minRole: "admin" },
-  { href: "/dashboard/settings", label: "Settings", icon: Settings, subItems: [], minRole: "rep" },
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, subItems: [], minRole: "rep", section: "OPERATIONS" },
+  { href: "/dashboard/rep-portal", label: "Rep Portal", icon: Phone, subItems: [], minRole: "rep", section: "OPERATIONS" },
+  { href: "/dashboard/call-center", label: "Call Center", icon: PhoneCall, subItems: callCenterSubNav, minRole: "rep", section: "OPERATIONS" },
+  { href: "/dashboard/compliance", label: "Compliance", icon: ShieldCheck, subItems: complianceSubNav, minRole: "admin", section: "COMPLIANCE" },
+  { href: "/dashboard/campaigns", label: "Campaigns", icon: Megaphone, subItems: campaignsSubNav, minRole: "admin", section: "MANAGEMENT" },
+  { href: "/dashboard/command-center", label: "Command Center", icon: Monitor, subItems: [], minRole: "admin", section: "MANAGEMENT" },
+  { href: "/dashboard/metrics", label: "Business Metrics", icon: BarChart2, subItems: [], minRole: "admin", section: "MANAGEMENT" },
+  { href: "/dashboard/talent", label: "Talent", icon: Users, subItems: talentSubNav, minRole: "admin", section: "MANAGEMENT" },
+  { href: "/dashboard/clients", label: "Clients", icon: Building2, subItems: [], minRole: "admin", section: "MANAGEMENT" },
+  { href: "/dashboard/quote-approvals", label: "Quote Approvals", icon: FileCheck, subItems: [], minRole: "admin", section: "MANAGEMENT" },
+  { href: "/dashboard/analytics", label: "Analytics", icon: BarChart2, subItems: analyticsSubNav, minRole: "admin", section: "ANALYTICS" },
+  { href: "/dashboard/ai-coaching", label: "AI Coaching", icon: Brain, subItems: [], minRole: "admin", section: "ANALYTICS" },
+  { href: "/dashboard/ai-lead", label: "AI Lead", icon: Bolt, subItems: [], minRole: "admin", section: "ANALYTICS" },
+  { href: "/dashboard/quality-assurance", label: "QA", icon: ShieldCheck, subItems: [], minRole: "admin", section: "ANALYTICS" },
+  { href: "/dashboard/training", label: "Training", icon: GraduationCap, subItems: trainingSubNav, minRole: "admin", section: "RESOURCES" },
+  { href: "/dashboard/knowledge-base", label: "Knowledge Base", icon: BookOpen, subItems: [], minRole: "admin", section: "RESOURCES" },
+  { href: "/dashboard/social-feed", label: "Social Feed", icon: Share2, subItems: [], minRole: "admin", section: "RESOURCES" },
+  { href: "/dashboard/management", label: "Management", icon: UserCog, subItems: [], minRole: "admin", section: "ADMIN" },
+  { href: "/dashboard/settings", label: "Settings", icon: Settings, subItems: [], minRole: "rep", section: "ADMIN" },
 ];
 
 type DashboardSidebarProps = {
@@ -139,6 +138,7 @@ export function DashboardSidebar({ mobileOpen = false, onMobileClose }: Dashboar
       if (stored === "true") setCollapsed(true);
     } catch {}
   }, []);
+
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     Talent: false,
     Campaigns: false,
@@ -148,7 +148,6 @@ export function DashboardSidebar({ mobileOpen = false, onMobileClose }: Dashboar
     Analytics: false,
   });
 
-  // Keep parent menu open when a submenu item is selected
   useEffect(() => {
     const parent = mainNav.find(
       (item) =>
@@ -161,7 +160,7 @@ export function DashboardSidebar({ mobileOpen = false, onMobileClose }: Dashboar
   }, [pathname]);
 
   function handleLogout() {
-    clearAllCaches(); // clears state, calls backend logout, and does window.location.replace("/login")
+    clearAllCaches();
   }
 
   const toggle = (e: React.MouseEvent, label: string) => {
@@ -188,163 +187,195 @@ export function DashboardSidebar({ mobileOpen = false, onMobileClose }: Dashboar
   const onMobileCloseRef = useRef(onMobileClose);
   onMobileCloseRef.current = onMobileClose;
 
-  // Close mobile sidebar only when the route actually changes (user navigated)
   useEffect(() => {
     onMobileCloseRef.current?.();
   }, [pathname]);
 
+  const filteredNav = mainNav.filter((item) => {
+    const perm = getPermissionForPath(item.href);
+    const minRole = item.minRole ?? "rep";
+    const hasRole = hasPlatformRole(platformRole ?? null, minRole);
+    if (perm && permissions?.length) return hasPermission(permissions, perm) || hasRole;
+    return hasRole;
+  });
+
+  // Group by section
+  const sections: { label: string; items: typeof filteredNav }[] = [];
+  let currentSection = "";
+  for (const item of filteredNav) {
+    const sec = item.section ?? "";
+    if (sec !== currentSection) {
+      currentSection = sec;
+      sections.push({ label: sec, items: [] });
+    }
+    sections[sections.length - 1].items.push(item);
+  }
+
   return (
     <aside
       className={cn(
-        "fixed inset-y-0 left-0 z-50 flex h-screen shrink-0 flex-col border-r border-zinc-800 bg-zinc-900 shadow-xl",
+        "fixed inset-y-0 left-0 z-50 flex h-screen shrink-0 flex-col border-r border-border-default bg-sidebar-bg",
         "transition-[width,transform] duration-200 ease-out",
-        "md:relative md:sticky md:top-0 md:max-w-none md:shadow-none",
+        "md:relative md:sticky md:top-0 md:max-w-none",
         "-translate-x-full md:translate-x-0",
-        mobileOpen && "translate-x-0",
-        "w-64 max-w-[85vw] md:w-64",
-        collapsed && "md:w-[4.5rem]"
+        "w-[220px] max-w-[85vw] md:w-[220px]",
+        collapsed && "md:w-14"
       )}
       aria-hidden={!mobileOpen}
     >
+      {/* Logo area — 56px tall */}
       <div
         className={cn(
-          "relative flex h-14 shrink-0 items-center justify-between gap-2 border-b border-zinc-800 px-2 md:px-3",
-          collapsed && "md:justify-center"
+          "relative flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border-default px-3",
+          collapsed && "md:justify-center md:px-0"
         )}
       >
-        <div className={cn("flex min-w-0 flex-1 items-center gap-2", collapsed && "md:flex-none")}>
+        <div className={cn("flex min-w-0 items-center gap-2.5", collapsed && "md:flex-none")}>
           <Image
             src="/mvplogo.jpg"
-            alt="Sales Workforce Platform"
-            width={36}
-            height={36}
-            className={cn("h-9 w-9 shrink-0 rounded object-cover", collapsed && "md:hidden")}
+            alt="SWP OS"
+            width={28}
+            height={28}
+            className="h-7 w-7 shrink-0 rounded object-cover"
           />
-          {!collapsed && <span className="sr-only">Sales Workforce Platform</span>}
+          {!collapsed && (
+            <div className="flex items-center gap-2">
+              <span className="font-display text-sm font-semibold text-text-primary">SWP OS</span>
+              <span className="rounded bg-accent-blue/20 px-1.5 py-0.5 text-[10px] font-medium text-accent-blue-light">
+                Beta
+              </span>
+            </div>
+          )}
         </div>
         <button
           type="button"
           onClick={onMobileClose}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 md:hidden"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-sidebar-hover hover:text-text-secondary md:hidden"
           aria-label="Close menu"
         >
-          <X className="h-5 w-5" />
+          <X className="h-4 w-4" />
         </button>
         <button
           type="button"
           onClick={toggleCollapsed}
           className={cn(
-            "hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 md:flex",
+            "hidden h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-sidebar-hover hover:text-text-secondary transition-colors duration-150 md:flex",
             collapsed && "md:absolute md:left-1/2 md:-translate-x-1/2"
           )}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         >
           {collapsed ? (
-            <PanelLeftOpen className="h-5 w-5" />
+            <PanelLeftOpen className="h-4 w-4" />
           ) : (
-            <PanelLeftClose className="h-5 w-5" />
+            <PanelLeftClose className="h-4 w-4" />
           )}
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto py-4">
-        <ul className="space-y-0.5 px-2">
-          {mainNav
-            .filter((item) => {
-              const perm = getPermissionForPath(item.href);
-              const minRole = item.minRole ?? "rep";
-              const hasRole = hasPlatformRole(platformRole ?? null, minRole);
-              if (perm && permissions?.length) return hasPermission(permissions, perm) || hasRole;
-              return hasRole;
-            })
-            .map((item) => {
-            const hasSub = item.subItems.length > 0;
-            const isOpen = expanded[item.label];
-            const isActive = hasSub
-              ? pathname === item.href || pathname.startsWith(item.href + "/")
-              : pathname === item.href;
-            return (
-              <li key={item.label}>
-                {hasSub && !collapsed ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={(e) => toggle(e, item.label)}
-                      className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                        isActive
-                          ? "bg-zinc-800 text-zinc-100"
-                          : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-                      }`}
-                    >
-                      <span className="flex items-center gap-3">
-                        <item.icon className="h-5 w-5 shrink-0" />
-                        {item.label}
-                      </span>
-                      {isOpen ? (
-                        <ChevronUp className="h-4 w-4 shrink-0" />
-                      ) : (
-                        <ChevronDown className="h-4 w-4 shrink-0" />
-                      )}
-                    </button>
-                    {isOpen && (
-                      <ul className="ml-4 mt-0.5 space-y-0.5 border-l border-zinc-700 pl-3">
-                        {item.subItems.map((sub, idx) => (
-                          <li key={`${sub.href}-${sub.label}-${idx}`}>
-                            <Link
-                              href={sub.href}
-                              className={`flex items-center gap-2 rounded-lg px-2 py-2 text-xs font-medium transition-colors ${
-                                pathname === sub.href
-                                  ? "bg-zinc-800 text-zinc-100"
-                                  : "text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300"
-                              }`}
-                            >
-                              {sub.icon ? <sub.icon className="h-4 w-4 shrink-0" /> : null}
-                              {sub.label}
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </>
-                ) : (
-                  <Link
-                    href={item.href}
-                    className={cn(
-                      "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-                      collapsed && "md:justify-center md:px-2",
-                      item.label === "Rep Portal"
-                        ? isActive
-                          ? "bg-zinc-800 text-zinc-100"
-                          : "bg-violet-600 text-white hover:bg-violet-500"
-                        : isActive
-                          ? "bg-zinc-800 text-zinc-100"
-                          : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-                    )}
-                    title={collapsed ? item.label : undefined}
-                  >
-                    {item.label === "Rep Portal" ? (
+      {/* Navigation */}
+      <nav className="flex-1 overflow-y-auto py-3">
+        {sections.map((section, sectionIdx) => (
+          <div key={section.label || sectionIdx}>
+            {/* Section divider with label */}
+            {!collapsed && section.label && sectionIdx > 0 && (
+              <div className="mx-3 mb-1.5 mt-4 flex items-center gap-2">
+                <div className="h-px flex-1 bg-border-default" />
+                <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-text-disabled select-none">
+                  {section.label}
+                </span>
+                <div className="h-px flex-1 bg-border-default" />
+              </div>
+            )}
+            {collapsed && sectionIdx > 0 && (
+              <div className="mx-2 my-2 h-px bg-border-default" />
+            )}
+            <ul className="space-y-0.5 px-2">
+              {section.items.map((item) => {
+                const hasSub = item.subItems.length > 0;
+                const isOpen = expanded[item.label];
+                const isActive = hasSub
+                  ? pathname === item.href || pathname.startsWith(item.href + "/")
+                  : pathname === item.href;
+
+                return (
+                  <li key={item.label + item.href}>
+                    {hasSub && !collapsed ? (
                       <>
-                        <item.icon className="h-5 w-5 shrink-0" />
-                        <span className="text-base leading-none" aria-hidden>🎯</span>
+                        <button
+                          type="button"
+                          onClick={(e) => toggle(e, item.label)}
+                          className={cn(
+                            "flex w-full items-center justify-between gap-2 rounded-lg px-3 text-xs font-medium transition-colors duration-150",
+                            isActive
+                              ? "border-l-2 border-accent-blue bg-sidebar-active text-text-primary"
+                              : "text-text-secondary hover:bg-sidebar-hover hover:text-text-primary"
+                          )}
+                          style={{ height: 36, borderRadius: 8 }}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <item.icon className="h-4 w-4 shrink-0" />
+                            <span className="tracking-[0.04em]">{item.label}</span>
+                          </span>
+                          {isOpen ? (
+                            <ChevronUp className="h-3.5 w-3.5 shrink-0 text-text-muted" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-text-muted" />
+                          )}
+                        </button>
+                        {isOpen && (
+                          <ul className="ml-[18px] mt-0.5 space-y-0.5 border-l border-border-default pl-2.5">
+                            {item.subItems.map((sub, idx) => (
+                              <li key={`${sub.href}-${sub.label}-${idx}`}>
+                                <Link
+                                  href={sub.href}
+                                  className={cn(
+                                    "flex items-center gap-2 rounded-md px-2 py-1.5 text-[11px] font-medium transition-colors duration-150",
+                                    pathname === sub.href
+                                      ? "bg-sidebar-active text-text-primary"
+                                      : "text-text-muted hover:bg-sidebar-hover hover:text-text-secondary"
+                                  )}
+                                >
+                                  {sub.icon ? <sub.icon className="h-3.5 w-3.5 shrink-0" /> : null}
+                                  {sub.label}
+                                </Link>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </>
                     ) : (
-                      <item.icon className="h-5 w-5 shrink-0" />
+                      <Link
+                        href={item.href}
+                        className={cn(
+                          "flex items-center gap-2.5 rounded-lg px-3 text-xs font-medium transition-colors duration-150",
+                          collapsed && "md:justify-center md:px-0",
+                          isActive
+                            ? "border-l-2 border-accent-blue bg-sidebar-active text-text-primary"
+                            : "text-text-secondary hover:bg-sidebar-hover hover:text-text-primary"
+                        )}
+                        style={{ height: 36, borderRadius: 8 }}
+                        title={collapsed ? item.label : undefined}
+                      >
+                        <item.icon className="h-4 w-4 shrink-0" />
+                        {!collapsed && (
+                          <span className="tracking-[0.04em]">{item.label}</span>
+                        )}
+                      </Link>
                     )}
-                    {!collapsed && item.label}
-                  </Link>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
       </nav>
 
-      <div className={cn("shrink-0 border-t border-zinc-800 p-3", collapsed && "md:flex md:justify-center md:px-2")}>
-        <div className={cn("flex items-center gap-3 rounded-lg px-3 py-2", collapsed && "md:justify-center md:px-0")}>
+      {/* User section */}
+      <div className={cn("shrink-0 border-t border-border-default p-2.5", collapsed && "md:flex md:justify-center md:px-1")}>
+        <div className={cn("flex items-center gap-2.5 rounded-lg px-2.5 py-2", collapsed && "md:justify-center md:px-0")}>
           <div
             className={cn(
-              "flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-600 text-sm font-semibold text-white",
-              collapsed && "md:hidden"
+              "flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-subtle text-[11px] font-semibold text-text-primary"
             )}
           >
             {user?.avatarUrl ? (
@@ -355,12 +386,12 @@ export function DashboardSidebar({ mobileOpen = false, onMobileClose }: Dashboar
           </div>
           {!collapsed && (
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-zinc-200">
+              <p className="truncate text-xs font-medium text-text-primary">
                 {displayName}
               </p>
-              <p className="truncate text-xs text-zinc-500">{user?.email ?? "—"}</p>
+              <p className="truncate text-[10px] text-text-muted">{user?.email ?? "—"}</p>
               {platformRole && (
-                <span className="inline-block rounded bg-zinc-700 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">
+                <span className="mt-0.5 inline-block rounded bg-subtle px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wider text-text-muted">
                   {getPlatformRoleLabel(platformRole, true)}
                 </span>
               )}
@@ -369,10 +400,10 @@ export function DashboardSidebar({ mobileOpen = false, onMobileClose }: Dashboar
           <button
             type="button"
             onClick={handleLogout}
-            className="shrink-0 rounded p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300"
+            className="shrink-0 rounded-md p-1.5 text-text-muted hover:bg-sidebar-hover hover:text-accent-red transition-colors duration-150"
             aria-label="Sign out"
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>

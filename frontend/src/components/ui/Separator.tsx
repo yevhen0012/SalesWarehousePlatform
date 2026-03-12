@@ -13,9 +13,9 @@ export function Separator({ text = "OR", className = "" }: SeparatorProps) {
       className={cn("flex items-center gap-3", className)}
       aria-hidden="true"
     >
-      <span className="h-px flex-1 bg-gray-200 dark:bg-zinc-700" />
-      <span className="text-sm text-gray-400 dark:text-zinc-500">{text}</span>
-      <span className="h-px flex-1 bg-gray-200 dark:bg-zinc-700" />
+      <span className="h-px flex-1 bg-border-default" />
+      <span className="text-xs text-text-muted">{text}</span>
+      <span className="h-px flex-1 bg-border-default" />
     </div>
   );
 }
