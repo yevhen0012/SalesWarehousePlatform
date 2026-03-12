@@ -21,11 +21,30 @@ export type CallUpdateInput = {
 export class CallsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async resolveEffectiveOrgId(userId: string, preferredOrgId?: string | null): Promise<string | null> {
+    if (preferredOrgId) return preferredOrgId;
+    const profile = await this.prisma.profile.findUnique({
+      where: { id: userId },
+      select: { organizationId: true },
+    });
+    if (profile?.organizationId) return profile.organizationId;
+    const membership = await this.prisma.organizationMember.findFirst({
+      where: { userId },
+      select: { orgId: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    return membership?.orgId ?? null;
+  }
+
   async create(data: CallCreateInput) {
+    const resolvedOrganizationId = await this.resolveEffectiveOrgId(
+      data.userId,
+      data.organizationId ?? null,
+    );
     return this.prisma.call.create({
       data: {
         userId: data.userId,
-        organizationId: data.organizationId ?? null,
+        organizationId: resolvedOrganizationId,
         ringcentralCallId: data.ringcentralCallId ?? null,
         status: 'active',
       },
@@ -77,9 +96,24 @@ export class CallsService {
     return this.prisma.call.count({ where: { userId } });
   }
 
+  private async buildOrgCallWhere(organizationId: string) {
+    const members = await this.prisma.organizationMember.findMany({
+      where: { orgId: organizationId },
+      select: { userId: true },
+    });
+    const userIds = [...new Set(members.map((member) => member.userId))];
+    return {
+      OR: [
+        { organizationId },
+        ...(userIds.length > 0 ? [{ userId: { in: userIds } }] : []),
+      ],
+    };
+  }
+
   async listByOrg(organizationId: string, limit = 50, skip = 0) {
+    const where = await this.buildOrgCallWhere(organizationId);
     return this.prisma.call.findMany({
-      where: { organizationId },
+      where,
       orderBy: { startedAt: 'desc' },
       skip,
       take: limit,
@@ -88,7 +122,8 @@ export class CallsService {
   }
 
   async countByOrg(organizationId: string) {
-    return this.prisma.call.count({ where: { organizationId } });
+    const where = await this.buildOrgCallWhere(organizationId);
+    return this.prisma.call.count({ where });
   }
 
   /** All calls (super_admin). */
@@ -156,14 +191,22 @@ export class CallsService {
   async getTodayStats(
     userId: string,
     options: { orgId?: string | null; platformRole?: string } = {},
-  ): Promise<{ calls: number; connects: number; qualified: number; booked: number }> {
+  ): Promise<{
+    calls: number;
+    connects: number;
+    qualified: number;
+    booked: number;
+    targets: { calls: number; connects: number; qualified: number; booked: number };
+    bookingsEnabled: boolean;
+  }> {
     const todayStart = new Date();
     todayStart.setUTCHours(0, 0, 0, 0);
+    const effectiveOrgId = await this.resolveEffectiveOrgId(userId, options.orgId ?? null);
 
-    const isOrgScope = options.platformRole === 'admin' && options.orgId;
+    const isOrgScope = options.platformRole === 'admin' && effectiveOrgId;
     const where = isOrgScope
       ? {
-          organizationId: options.orgId,
+          ...(await this.buildOrgCallWhere(effectiveOrgId)),
           status: 'completed',
           endedAt: { gte: todayStart },
         }
@@ -173,14 +216,29 @@ export class CallsService {
           endedAt: { gte: todayStart },
         };
 
-    const calls = await this.prisma.call.findMany({
-      where,
-      select: {
-        id: true,
-        duration: true,
-        callOutcome: true,
-      },
-    });
+    const prisma = this.prisma as any;
+    const [calls, performance] = await Promise.all([
+      this.prisma.call.findMany({
+        where,
+        select: {
+          id: true,
+          duration: true,
+          callOutcome: true,
+        },
+      }),
+      effectiveOrgId
+        ? prisma.orgPerformanceSettings.findUnique({
+            where: { orgId: effectiveOrgId },
+            select: {
+              callsGoal: true,
+              connectsGoal: true,
+              qualifiedGoal: true,
+              bookedGoal: true,
+              bookingsEnabled: true,
+            },
+          })
+        : Promise.resolve(null),
+    ]);
 
     const connects = calls.filter((c) => (c.duration ?? 0) > 0).length;
     const qualified = calls.filter(
@@ -197,6 +255,21 @@ export class CallsService {
       connects,
       qualified,
       booked,
+      targets: {
+        calls: performance?.callsGoal ?? 50,
+        connects: performance?.connectsGoal ?? 20,
+        qualified: performance?.qualifiedGoal ?? 5,
+        booked: performance?.bookedGoal ?? 2,
+      },
+      bookingsEnabled: performance?.bookingsEnabled ?? true,
     };
+  }
+
+  async hasReachedDailyCallLimit(
+    userId: string,
+    options: { orgId?: string | null; platformRole?: string } = {},
+  ): Promise<boolean> {
+    const stats = await this.getTodayStats(userId, options);
+    return stats.targets.calls > 0 && stats.calls >= stats.targets.calls;
   }
 }

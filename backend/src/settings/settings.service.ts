@@ -6,6 +6,16 @@ import { JWTPayload } from '../common/types';
 export class SettingsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private getDefaultPerformanceSettings() {
+    return {
+      callsGoal: 50,
+      connectsGoal: 20,
+      qualifiedGoal: 5,
+      bookedGoal: 2,
+      bookingsEnabled: true,
+    };
+  }
+
   /** Get user's primary org id (profile.organizationId) for multi-tenant isolation. */
   private async getPrimaryOrgId(userId: string): Promise<string | null> {
     const profile = await this.prisma.profile.findUnique({
@@ -47,6 +57,11 @@ export class SettingsService {
 
   /** Ensure user is admin of the org. */
   private async ensureOrgAdmin(userId: string, orgId: string): Promise<void> {
+    const profile = await this.prisma.profile.findUnique({
+      where: { id: userId },
+      select: { platformRole: true },
+    });
+    if (profile?.platformRole === 'super_admin') return;
     const member = await this.prisma.organizationMember.findUnique({
       where: { orgId_userId: { orgId, userId } },
     });
@@ -108,18 +123,19 @@ export class SettingsService {
     const oid = user
       ? (await this.resolveOrgId(user, orgId)) ?? (await this.getDefaultOrgId(userId))
       : (orgId ?? (await this.getDefaultOrgId(userId)));
-    if (!oid) return { organization: null, compliance: null, quality: null };
+    if (!oid) return { organization: null, compliance: null, quality: null, performance: null };
 
     const org = await this.prisma.organization.findUnique({
       where: { id: oid },
       select: { id: true, name: true, industry: true, companySize: true },
     });
-    if (!org) return { organization: null, compliance: null, quality: null };
+    if (!org) return { organization: null, compliance: null, quality: null, performance: null };
 
     const prisma = this.prisma as any;
-    const [compliance, quality] = await Promise.all([
+    const [compliance, quality, performance] = await Promise.all([
       prisma.orgComplianceSettings.findUnique({ where: { orgId: oid } }),
       prisma.orgQualitySettings.findUnique({ where: { orgId: oid } }),
+      prisma.orgPerformanceSettings.findUnique({ where: { orgId: oid } }),
     ]);
 
     return {
@@ -151,6 +167,15 @@ export class SettingsService {
             autoApproveThreshold: 85,
             enableEscalation: true,
           },
+      performance: performance
+        ? {
+            callsGoal: performance.callsGoal,
+            connectsGoal: performance.connectsGoal,
+            qualifiedGoal: performance.qualifiedGoal,
+            bookedGoal: performance.bookedGoal,
+            bookingsEnabled: performance.bookingsEnabled,
+          }
+        : this.getDefaultPerformanceSettings(),
     };
   }
 
@@ -163,6 +188,13 @@ export class SettingsService {
       companySize?: string;
       compliance?: { autoReview?: boolean; requireDisclosure?: boolean; autoFlagThreshold?: number };
       quality?: { minQaScore?: number; autoApproveThreshold?: number; enableEscalation?: boolean };
+      performance?: {
+        callsGoal?: number;
+        connectsGoal?: number;
+        qualifiedGoal?: number;
+        bookedGoal?: number;
+        bookingsEnabled?: boolean;
+      };
     },
   ) {
     await this.ensureOrgAdmin(userId, orgId);
@@ -217,6 +249,28 @@ export class SettingsService {
       });
     }
 
+    if (data.performance) {
+      const defaults = this.getDefaultPerformanceSettings();
+      await prisma.orgPerformanceSettings.upsert({
+        where: { orgId },
+        create: {
+          orgId,
+          callsGoal: data.performance.callsGoal ?? defaults.callsGoal,
+          connectsGoal: data.performance.connectsGoal ?? defaults.connectsGoal,
+          qualifiedGoal: data.performance.qualifiedGoal ?? defaults.qualifiedGoal,
+          bookedGoal: data.performance.bookedGoal ?? defaults.bookedGoal,
+          bookingsEnabled: data.performance.bookingsEnabled ?? defaults.bookingsEnabled,
+        },
+        update: {
+          ...(data.performance.callsGoal !== undefined && { callsGoal: data.performance.callsGoal }),
+          ...(data.performance.connectsGoal !== undefined && { connectsGoal: data.performance.connectsGoal }),
+          ...(data.performance.qualifiedGoal !== undefined && { qualifiedGoal: data.performance.qualifiedGoal }),
+          ...(data.performance.bookedGoal !== undefined && { bookedGoal: data.performance.bookedGoal }),
+          ...(data.performance.bookingsEnabled !== undefined && { bookingsEnabled: data.performance.bookingsEnabled }),
+        },
+      });
+    }
+
     return this.getOrganization(userId, orgId);
   }
 
@@ -266,7 +320,9 @@ export class SettingsService {
     const [profile, notifications, orgData] = await Promise.all([
       this.getProfile(userId),
       this.getNotifications(userId),
-      oid ? this.getOrganization(userId, oid) : Promise.resolve({ organization: null, compliance: null, quality: null }),
+      oid
+        ? this.getOrganization(userId, oid)
+        : Promise.resolve({ organization: null, compliance: null, quality: null, performance: null }),
     ]);
 
     return {
@@ -275,6 +331,7 @@ export class SettingsService {
       organization: orgData.organization,
       compliance: orgData.compliance,
       quality: orgData.quality,
+      performance: orgData.performance,
       orgId: oid,
     };
   }
@@ -288,6 +345,13 @@ export class SettingsService {
       organization?: { orgId: string; name?: string; industry?: string; companySize?: string };
       compliance?: { autoReview?: boolean; requireDisclosure?: boolean; autoFlagThreshold?: number };
       quality?: { minQaScore?: number; autoApproveThreshold?: number; enableEscalation?: boolean };
+      performance?: {
+        callsGoal?: number;
+        connectsGoal?: number;
+        qualifiedGoal?: number;
+        bookedGoal?: number;
+        bookingsEnabled?: boolean;
+      };
     },
   ) {
     const userId = user?.sub;
@@ -298,7 +362,7 @@ export class SettingsService {
 
     const requestedOrgId = payload.organization?.orgId;
     const orgId = requestedOrgId ? await this.resolveOrgId(user, requestedOrgId) : null;
-    if (orgId && (payload.organization || payload.compliance || payload.quality)) {
+    if (orgId && (payload.organization || payload.compliance || payload.quality || payload.performance)) {
       const canUpdateOrg = await this.isOrgAdmin(user, userId, orgId);
       if (canUpdateOrg) {
         await this.updateOrganization(userId, orgId, {
@@ -307,6 +371,7 @@ export class SettingsService {
           companySize: payload.organization?.companySize,
           compliance: payload.compliance,
           quality: payload.quality,
+          performance: payload.performance,
         });
       }
       // If not org admin, skip org update; profile and notifications are already saved

@@ -16,6 +16,7 @@ import { IntegrationsModule } from './integrations/integrations.module';
 import { CallsModule } from './calls/calls.module';
 import { ComplianceModule } from './compliance/compliance.module';
 import { PermissionsModule } from './permissions/permissions.module';
+import { AiModule } from './ai/ai.module';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { PermissionsModule } from './permissions/permissions.module';
     IntegrationsModule,
     CallsModule,
     ComplianceModule,
+    AiModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

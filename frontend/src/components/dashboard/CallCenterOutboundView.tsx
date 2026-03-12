@@ -37,6 +37,18 @@ function timeAgo(dateStr: string): string {
   return `about ${Math.floor(sec / 31536000)} years ago`;
 }
 
+function transcriptSpeakerLabel(speaker: string): string {
+  if (speaker === "rep") return "rep";
+  if (speaker === "ai") return "ai";
+  return "customer";
+}
+
+function transcriptSpeakerClass(speaker: string): string {
+  if (speaker === "rep") return "text-accent-green";
+  if (speaker === "ai") return "text-accent-blue-light";
+  return "text-text-secondary";
+}
+
 export function CallCenterOutboundView() {
   const [calls, setCalls] = useState<CallWithTranscripts[]>([]);
   const [loading, setLoading] = useState(true);
@@ -399,13 +411,9 @@ export function CallCenterOutboundView() {
                     (selectedCall.transcripts ?? []).map((t) => (
                       <li
                         key={t.id}
-                        className={
-                          t.speaker === "rep"
-                            ? "text-accent-green"
-                            : "text-text-secondary"
-                        }
+                        className={transcriptSpeakerClass(t.speaker)}
                       >
-                        <span className="font-medium">{t.speaker}:</span> {t.text}
+                        <span className="font-medium">{transcriptSpeakerLabel(t.speaker)}:</span> {t.text}
                       </li>
                     ))
                   )}

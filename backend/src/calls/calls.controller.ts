@@ -98,7 +98,7 @@ export class CallsController {
         : undefined;
       this.logger.log(`RC Webhook call ended rcCallId=${rcCallId} duration=${duration}`);
       await this.calls.updateByRingCentralId(rcCallId, {
-        status: 'completed',
+        status: existing?.status === 'disconnected' ? 'disconnected' : 'completed',
         endedAt: new Date(),
         duration: duration ?? undefined,
       });
@@ -180,7 +180,7 @@ export class CallsController {
           : undefined;
     this.logger.log(`RC RingOut Webhook updating call ringoutId=${ringoutId} durationSeconds=${durationSeconds}`);
     await this.calls.updateByRingCentralId(String(ringoutId), {
-      status: 'completed',
+      status: existing.status === 'disconnected' ? 'disconnected' : 'completed',
       endedAt,
       duration: durationSeconds ?? undefined,
     });
@@ -211,8 +211,9 @@ export class CallsController {
 
     if (event === 'call.ended' && callId) {
       const duration = body.duration as number | undefined;
+      const existing = await this.calls.findByRingCentralId(String(callId));
       await this.calls.updateByRingCentralId(String(callId), {
-        status: 'completed',
+        status: existing?.status === 'disconnected' ? 'disconnected' : 'completed',
         endedAt: new Date(),
         duration,
       });
@@ -233,11 +234,22 @@ export class CallsController {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
     const to = body.to?.trim();
     if (!to) throw new BadRequestException('Phone number (to) is required');
+    const organizationId = await this.calls.resolveEffectiveOrgId(user.sub, user.orgId ?? null);
+    if (!organizationId && user.platformRole !== 'super_admin') {
+      throw new ForbiddenException('You must belong to an organization to use the dialer');
+    }
+    const hasReachedDailyCallLimit = await this.calls.hasReachedDailyCallLimit(user.sub, {
+      orgId: organizationId,
+      platformRole: user.platformRole ?? 'rep',
+    });
+    if (hasReachedDailyCallLimit) {
+      throw new ForbiddenException('Daily calls limit reached');
+    }
     this.logger.log(`RingOut request userId=${user.sub} to=${to}`);
     const ringOut = await this.ringCentral.makeRingOut(user.sub, to, body.from?.trim());
     const call = await this.calls.create({
       userId: user.sub,
-      organizationId: user.orgId ?? null,
+      organizationId,
       ringcentralCallId: ringOut.id || null,
     });
     this.logger.log(`RingOut call created callId=${call.id} ringcentralCallId=${ringOut.id}`);
@@ -272,9 +284,20 @@ export class CallsController {
   @UseGuards(JwtAuthGuard)
   async start(@CurrentUser() user: JWTPayload, @Body() body: { ringcentralCallId?: string }) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
+    const organizationId = await this.calls.resolveEffectiveOrgId(user.sub, user.orgId ?? null);
+    if (!organizationId && user.platformRole !== 'super_admin') {
+      throw new ForbiddenException('You must belong to an organization to use the dialer');
+    }
+    const hasReachedDailyCallLimit = await this.calls.hasReachedDailyCallLimit(user.sub, {
+      orgId: organizationId,
+      platformRole: user.platformRole ?? 'rep',
+    });
+    if (hasReachedDailyCallLimit) {
+      throw new ForbiddenException('Daily calls limit reached');
+    }
     return this.calls.create({
       userId: user.sub,
-      organizationId: user.orgId ?? null,
+      organizationId,
       ringcentralCallId: body.ringcentralCallId ?? null,
     });
   }
@@ -297,14 +320,54 @@ export class CallsController {
     },
   ) {
     if (!user?.sub) throw new UnauthorizedException('Authentication required');
+    const call = await this.calls.findById(id);
+    if (!call) throw new NotFoundException('Call not found');
+    const canAccess =
+      call.userId === user.sub ||
+      user.platformRole === 'super_admin' ||
+      (user.platformRole === 'admin' && user.orgId && call.organizationId === user.orgId);
+    if (!canAccess) throw new ForbiddenException('Call not found');
     if (body.transcripts && body.transcripts.length > 0) {
       await this.calls.replaceTranscripts(id, body.transcripts);
     }
     return this.calls.update(id, {
-      status: 'completed',
+      status: call.status === 'disconnected' ? 'disconnected' : 'completed',
       endedAt: new Date(),
       duration: body.duration ?? undefined,
       complianceScore: body.complianceScore ?? undefined,
+    });
+  }
+
+  @Post(':id/disconnect')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  async disconnect(
+    @CurrentUser() user: JWTPayload,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      duration?: number;
+      transcripts?: Array<{ speaker: string; text: string; timestamp: number }>;
+    },
+  ) {
+    if (!user?.sub) throw new UnauthorizedException('Authentication required');
+    const call = await this.calls.findById(id);
+    if (!call) throw new NotFoundException('Call not found');
+    const canAccess =
+      call.userId === user.sub ||
+      user.platformRole === 'super_admin' ||
+      (user.platformRole === 'admin' && user.orgId && call.organizationId === user.orgId);
+    if (!canAccess) throw new ForbiddenException('Call not found');
+    if (call.status === 'completed' || call.status === 'disconnected') {
+      return call;
+    }
+    if (body.transcripts && body.transcripts.length > 0) {
+      await this.calls.replaceTranscripts(id, body.transcripts);
+    }
+    return this.calls.update(id, {
+      status: 'disconnected',
+      endedAt: new Date(),
+      duration: body.duration ?? undefined,
     });
   }
 
@@ -370,6 +433,7 @@ export class CallsController {
     const limit = Math.min(100, Math.max(1, parseInt(limitStr ?? '50', 10) || 50));
     const skip = (page - 1) * limit;
     const role = user.platformRole ?? 'rep';
+    const effectiveOrgId = await this.calls.resolveEffectiveOrgId(user.sub, user.orgId ?? null);
     if (role === 'super_admin') {
       const [calls, total] = await Promise.all([
         this.calls.listAll(limit, skip),
@@ -378,10 +442,10 @@ export class CallsController {
       const data = await this.calls.attachUserProfiles(calls);
       return { data, total, page, limit };
     }
-    if (role === 'admin' && user.orgId) {
+    if (role === 'admin' && effectiveOrgId) {
       const [calls, total] = await Promise.all([
-        this.calls.listByOrg(user.orgId, limit, skip),
-        this.calls.countByOrg(user.orgId),
+        this.calls.listByOrg(effectiveOrgId, limit, skip),
+        this.calls.countByOrg(effectiveOrgId),
       ]);
       const data = await this.calls.attachUserProfiles(calls);
       return { data, total, page, limit };
@@ -478,7 +542,11 @@ export class CallsController {
       .map((t) => t.text)
       .join(' ');
     const customerTranscript = (call.transcripts ?? [])
-      .filter((t) => t.speaker !== 'rep')
+      .filter((t) => t.speaker === 'customer')
+      .map((t) => t.text)
+      .join(' ');
+    const aiTranscript = (call.transcripts ?? [])
+      .filter((t) => t.speaker === 'ai')
       .map((t) => t.text)
       .join(' ');
     const orgId = user.platformRole === 'super_admin' ? null : user.orgId ?? null;
@@ -486,6 +554,7 @@ export class CallsController {
       orgId,
       repTranscript,
       customerTranscript,
+      aiTranscript,
     );
     return {
       ...call,

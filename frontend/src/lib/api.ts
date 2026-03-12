@@ -529,6 +529,37 @@ export const api = {
     });
   },
 
+  async disconnectCall(
+    callId: string,
+    duration?: number,
+    transcripts?: Array<{ speaker: string; text: string; timestamp: number }>
+  ): Promise<{ id: string; status: string }> {
+    return request<{ id: string; status: string }>(`/calls/${callId}/disconnect`, {
+      method: "POST",
+      body: JSON.stringify({ duration, transcripts }),
+      auth: true,
+      keepalive: true,
+    });
+  },
+
+  async generateAssistantReply(data: {
+    query: string;
+    callId?: string;
+    transcripts?: Array<{ speaker: string; text: string; timestamp: number }>;
+  }): Promise<{ text: string }> {
+    return request<{ text: string }>("/ai/assistant/respond", {
+      method: "POST",
+      body: JSON.stringify(data),
+      auth: true,
+    });
+  },
+
+  async getDashboardInsights(): Promise<DashboardAiInsights> {
+    return request<DashboardAiInsights>("/ai/dashboard-insights", {
+      auth: true,
+    });
+  },
+
   /** List calls for current user. Returns paginated shape { data, total, page, limit }; for backward compatibility returns the data array. */
   async getCalls(limit?: number, page = 1): Promise<CallWithTranscripts[]> {
     const params = new URLSearchParams();
@@ -539,9 +570,9 @@ export const api = {
     return Array.isArray(res) ? res : (res.data ?? []);
   },
 
-  /** Today's goals: calls, connects, qualified, booked (for dashboard). */
-  async getTodayGoals(): Promise<{ calls: number; connects: number; qualified: number; booked: number }> {
-    return request<{ calls: number; connects: number; qualified: number; booked: number }>("/calls/stats/today", {
+  /** Today's goals plus org-configured targets and feature toggles. */
+  async getTodayGoals(): Promise<TodayGoalsResponse> {
+    return request<TodayGoalsResponse>("/calls/stats/today", {
       auth: true,
     });
   },
@@ -634,14 +665,18 @@ export const api = {
       auth: true,
     });
   },
-  async simulateComplianceTranscript(repTranscript: string, customerTranscript: string): Promise<{
+  async simulateComplianceTranscript(
+    repTranscript: string,
+    customerTranscript: string,
+    aiTranscript?: string
+  ): Promise<{
     satisfied: Array<{ id: string; name: string; category: string; severity: string }>;
-    violated: Array<{ id: string; name: string; category: string; severity: string; matchedIn: "rep" | "customer" | "both" }>;
+    violated: Array<{ id: string; name: string; category: string; severity: string; matchedIn: string }>;
     score: number;
   }> {
     return request("/compliance/simulate", {
       method: "POST",
-      body: JSON.stringify({ repTranscript, customerTranscript }),
+      body: JSON.stringify({ repTranscript, customerTranscript, aiTranscript }),
       auth: true,
     });
   },
@@ -693,6 +728,40 @@ export type CallComplianceResult = {
   score: number;
 };
 
+export type TodayGoalsResponse = {
+  calls: number;
+  connects: number;
+  qualified: number;
+  booked: number;
+  targets: {
+    calls: number;
+    connects: number;
+    qualified: number;
+    booked: number;
+  };
+  bookingsEnabled: boolean;
+};
+
+export type DashboardAiInsights = {
+  leadIntelligence: {
+    headline: string;
+    summary: string;
+    action: string;
+  };
+  recommendations: string[];
+  skills: Array<{
+    id: string;
+    label: string;
+    score: number;
+  }>;
+  metrics: {
+    followUpsDue: number;
+    highIntentLeads: number;
+    averageCompliance: number;
+  };
+  analyzedCalls: number;
+};
+
 export type CallWithTranscripts = {
   id: string;
   userId: string;
@@ -741,6 +810,13 @@ export type SettingsResponse = {
     autoApproveThreshold: number;
     enableEscalation: boolean;
   } | null;
+  performance: {
+    callsGoal: number;
+    connectsGoal: number;
+    qualifiedGoal: number;
+    bookedGoal: number;
+    bookingsEnabled: boolean;
+  } | null;
   orgId: string | null;
 };
 
@@ -755,4 +831,11 @@ export type SaveSettingsPayload = {
   organization?: { orgId: string; name?: string; industry?: string; companySize?: string };
   compliance?: { autoReview?: boolean; requireDisclosure?: boolean; autoFlagThreshold?: number };
   quality?: { minQaScore?: number; autoApproveThreshold?: number; enableEscalation?: boolean };
+  performance?: {
+    callsGoal?: number;
+    connectsGoal?: number;
+    qualifiedGoal?: number;
+    bookedGoal?: number;
+    bookingsEnabled?: boolean;
+  };
 };
