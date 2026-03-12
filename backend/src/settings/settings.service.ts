@@ -1,4 +1,4 @@
-import { Injectable, ForbiddenException } from '@nestjs/common';
+import { Injectable, ForbiddenException, InternalServerErrorException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { JWTPayload } from '../common/types';
 
@@ -14,6 +14,16 @@ export class SettingsService {
       bookedGoal: 2,
       bookingsEnabled: true,
     };
+  }
+
+  private async ensureTargetUserInOrg(orgId: string, targetUserId: string): Promise<void> {
+    const member = await this.prisma.organizationMember.findUnique({
+      where: { orgId_userId: { orgId, userId: targetUserId } },
+      select: { userId: true },
+    });
+    if (!member) {
+      throw new ForbiddenException('Selected user must belong to the organization');
+    }
   }
 
   /** Get user's primary org id (profile.organizationId) for multi-tenant isolation. */
@@ -119,11 +129,14 @@ export class SettingsService {
     return this.getProfile(userId);
   }
 
-  async getOrganization(userId: string, orgId?: string, user?: JWTPayload) {
+  async getOrganization(userId: string, orgId?: string, user?: JWTPayload, targetUserId?: string) {
     const oid = user
       ? (await this.resolveOrgId(user, orgId)) ?? (await this.getDefaultOrgId(userId))
       : (orgId ?? (await this.getDefaultOrgId(userId)));
     if (!oid) return { organization: null, compliance: null, quality: null, performance: null };
+    if (targetUserId) {
+      await this.ensureTargetUserInOrg(oid, targetUserId);
+    }
 
     const org = await this.prisma.organization.findUnique({
       where: { id: oid },
@@ -132,11 +145,18 @@ export class SettingsService {
     if (!org) return { organization: null, compliance: null, quality: null, performance: null };
 
     const prisma = this.prisma as any;
-    const [compliance, quality, performance] = await Promise.all([
+    const userPerformanceSettings = prisma.userPerformanceSettings;
+    const [compliance, quality, performance, userPerformance] = await Promise.all([
       prisma.orgComplianceSettings.findUnique({ where: { orgId: oid } }),
       prisma.orgQualitySettings.findUnique({ where: { orgId: oid } }),
       prisma.orgPerformanceSettings.findUnique({ where: { orgId: oid } }),
+      targetUserId && userPerformanceSettings?.findUnique
+        ? userPerformanceSettings.findUnique({
+            where: { orgId_userId: { orgId: oid, userId: targetUserId } },
+          })
+        : Promise.resolve(null),
     ]);
+    const effectivePerformance = userPerformance ?? performance;
 
     return {
       organization: {
@@ -167,15 +187,17 @@ export class SettingsService {
             autoApproveThreshold: 85,
             enableEscalation: true,
           },
-      performance: performance
+      performance: effectivePerformance
         ? {
-            callsGoal: performance.callsGoal,
-            connectsGoal: performance.connectsGoal,
-            qualifiedGoal: performance.qualifiedGoal,
-            bookedGoal: performance.bookedGoal,
-            bookingsEnabled: performance.bookingsEnabled,
+            callsGoal: effectivePerformance.callsGoal,
+            connectsGoal: effectivePerformance.connectsGoal,
+            qualifiedGoal: effectivePerformance.qualifiedGoal,
+            bookedGoal: effectivePerformance.bookedGoal,
+            bookingsEnabled: effectivePerformance.bookingsEnabled,
           }
         : this.getDefaultPerformanceSettings(),
+      performanceScope: userPerformance ? 'user' : 'org',
+      targetUserId: targetUserId ?? null,
     };
   }
 
@@ -274,6 +296,51 @@ export class SettingsService {
     return this.getOrganization(userId, orgId);
   }
 
+  async updateUserPerformanceSettings(
+    user: JWTPayload,
+    orgId: string,
+    targetUserId: string,
+    data: {
+      callsGoal?: number;
+      connectsGoal?: number;
+      qualifiedGoal?: number;
+      bookedGoal?: number;
+      bookingsEnabled?: boolean;
+    },
+  ) {
+    await this.ensureOrgAdmin(user.sub!, orgId);
+    await this.ensureTargetUserInOrg(orgId, targetUserId);
+
+    const prisma = this.prisma as any;
+    const defaults = this.getDefaultPerformanceSettings();
+    if (!prisma.userPerformanceSettings?.upsert) {
+      throw new InternalServerErrorException(
+        'User-specific goal settings are not available yet. Run Prisma generate/migrate and restart the backend.',
+      );
+    }
+
+    await prisma.userPerformanceSettings.upsert({
+      where: { orgId_userId: { orgId, userId: targetUserId } },
+      create: {
+        orgId,
+        userId: targetUserId,
+        callsGoal: data.callsGoal ?? defaults.callsGoal,
+        connectsGoal: data.connectsGoal ?? defaults.connectsGoal,
+        qualifiedGoal: data.qualifiedGoal ?? defaults.qualifiedGoal,
+        bookedGoal: data.bookedGoal ?? defaults.bookedGoal,
+        bookingsEnabled: data.bookingsEnabled ?? defaults.bookingsEnabled,
+      },
+      update: {
+        ...(data.callsGoal !== undefined && { callsGoal: data.callsGoal }),
+        ...(data.connectsGoal !== undefined && { connectsGoal: data.connectsGoal }),
+        ...(data.qualifiedGoal !== undefined && { qualifiedGoal: data.qualifiedGoal }),
+        ...(data.bookedGoal !== undefined && { bookedGoal: data.bookedGoal }),
+        ...(data.bookingsEnabled !== undefined && { bookingsEnabled: data.bookingsEnabled }),
+      },
+    });
+    return this.getOrganization(user.sub!, orgId, user, targetUserId);
+  }
+
   async getNotifications(userId: string) {
     const prisma = this.prisma as any;
     const row = await prisma.userNotificationSettings.findUnique({
@@ -312,7 +379,7 @@ export class SettingsService {
   }
 
   /** Get all settings in one response for the settings page. */
-  async getAll(user: JWTPayload, orgId?: string) {
+  async getAll(user: JWTPayload, orgId?: string, targetUserId?: string) {
     const userId = user?.sub;
     if (!userId) throw new ForbiddenException('Authentication required');
 
@@ -321,8 +388,8 @@ export class SettingsService {
       this.getProfile(userId),
       this.getNotifications(userId),
       oid
-        ? this.getOrganization(userId, oid)
-        : Promise.resolve({ organization: null, compliance: null, quality: null, performance: null }),
+        ? this.getOrganization(userId, oid, user, targetUserId)
+        : Promise.resolve({ organization: null, compliance: null, quality: null, performance: null, performanceScope: 'org', targetUserId: null }),
     ]);
 
     return {
@@ -332,6 +399,8 @@ export class SettingsService {
       compliance: orgData.compliance,
       quality: orgData.quality,
       performance: orgData.performance,
+      performanceScope: orgData.performanceScope,
+      targetUserId: orgData.targetUserId,
       orgId: oid,
     };
   }
@@ -345,6 +414,7 @@ export class SettingsService {
       organization?: { orgId: string; name?: string; industry?: string; companySize?: string };
       compliance?: { autoReview?: boolean; requireDisclosure?: boolean; autoFlagThreshold?: number };
       quality?: { minQaScore?: number; autoApproveThreshold?: number; enableEscalation?: boolean };
+      targetUserId?: string;
       performance?: {
         callsGoal?: number;
         connectsGoal?: number;
@@ -365,18 +435,23 @@ export class SettingsService {
     if (orgId && (payload.organization || payload.compliance || payload.quality || payload.performance)) {
       const canUpdateOrg = await this.isOrgAdmin(user, userId, orgId);
       if (canUpdateOrg) {
-        await this.updateOrganization(userId, orgId, {
-          name: payload.organization?.name,
-          industry: payload.organization?.industry,
-          companySize: payload.organization?.companySize,
-          compliance: payload.compliance,
-          quality: payload.quality,
-          performance: payload.performance,
-        });
+        if (payload.performance && payload.targetUserId) {
+          await this.updateUserPerformanceSettings(user, orgId, payload.targetUserId, payload.performance);
+        }
+        if (payload.organization || payload.compliance || payload.quality || (payload.performance && !payload.targetUserId)) {
+          await this.updateOrganization(userId, orgId, {
+            name: payload.organization?.name,
+            industry: payload.organization?.industry,
+            companySize: payload.organization?.companySize,
+            compliance: payload.compliance,
+            quality: payload.quality,
+            performance: payload.targetUserId ? undefined : payload.performance,
+          });
+        }
       }
       // If not org admin, skip org update; profile and notifications are already saved
     }
 
-    return this.getAll(user, orgId ?? undefined);
+    return this.getAll(user, orgId ?? undefined, payload.targetUserId);
   }
 }

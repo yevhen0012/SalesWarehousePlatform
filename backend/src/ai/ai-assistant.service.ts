@@ -19,6 +19,44 @@ type TodayStats = {
 
 @Injectable()
 export class AiAssistantService {
+  generateRealtimeAssistantMessage(input: {
+    repTranscript?: string;
+    customerTranscript?: string;
+    aiTranscript?: string;
+    violatedRules?: Array<{ name: string; matchedIn?: string }>;
+  }): string {
+    const rep = (input.repTranscript ?? '').trim();
+    const customer = (input.customerTranscript ?? '').trim();
+    const ai = (input.aiTranscript ?? '').trim();
+    const combined = `${rep} ${customer} ${ai}`.trim().toLowerCase();
+    const latestCustomer = customer.split(/[.!?]/).map((part) => part.trim()).filter(Boolean).slice(-1)[0] ?? '';
+    const violated = input.violatedRules ?? [];
+
+    if (violated.length > 0) {
+      const first = violated[0];
+      return `Compliance issue flagged: ${first.name}${first.matchedIn ? ` (${first.matchedIn})` : ''}. Correct it on the next response before continuing the pitch.`;
+    }
+    if (!combined) {
+      return 'AI response: start with a short introduction, state the purpose clearly, and ask one open discovery question.';
+    }
+    if (combined.includes('price') || combined.includes('cost') || combined.includes('pricing')) {
+      return 'AI response: the customer is focused on price. Tie cost to ROI or time saved before giving more detail.';
+    }
+    if (combined.includes('busy') || combined.includes('not interested')) {
+      return 'AI response: acknowledge the objection, shorten the pitch, and offer a better follow-up time.';
+    }
+    if (combined.includes('who is this') || combined.includes('how did you get my number')) {
+      return 'AI response: re-establish trust with a clearer introduction, why you are calling, and a quick permission check.';
+    }
+    if (combined.includes('recording') || combined.includes('recorded')) {
+      return 'AI response: compliance disclosure is covered. Move into discovery and uncover the customer’s current process.';
+    }
+    if (latestCustomer) {
+      return `AI response: address the customer’s latest point, "${latestCustomer}", then ask a follow-up question to move the conversation forward.`;
+    }
+    return 'AI response: summarize the customer’s last point and guide the call toward a concrete next step.';
+  }
+
   generateAssistantReply(input: { query: string; transcripts?: TranscriptEntry[] }): string {
     const query = input.query.trim();
     if (!query) return '';

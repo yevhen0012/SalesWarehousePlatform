@@ -185,8 +185,8 @@ export class CallsService {
   }
 
   /**
-   * Today's goals stats for a rep: completed calls today, connects (duration > 0), qualified (outcome), booked (outcome).
-   * Uses start of today in UTC for date boundary; org admins get aggregated stats for their org.
+   * Today's goals stats for a user: completed calls today, connects (duration > 0), qualified (outcome), booked (outcome).
+   * Goals are user-specific counts, while targets/toggles still come from the user's effective organization settings.
    */
   async getTodayStats(
     userId: string,
@@ -202,21 +202,14 @@ export class CallsService {
     const todayStart = new Date();
     todayStart.setUTCHours(0, 0, 0, 0);
     const effectiveOrgId = await this.resolveEffectiveOrgId(userId, options.orgId ?? null);
-
-    const isOrgScope = options.platformRole === 'admin' && effectiveOrgId;
-    const where = isOrgScope
-      ? {
-          ...(await this.buildOrgCallWhere(effectiveOrgId)),
-          status: 'completed',
-          endedAt: { gte: todayStart },
-        }
-      : {
-          userId,
-          status: 'completed',
-          endedAt: { gte: todayStart },
-        };
+    const where = {
+      userId,
+      status: 'completed',
+      endedAt: { gte: todayStart },
+    };
 
     const prisma = this.prisma as any;
+    const userPerformanceSettings = prisma.userPerformanceSettings;
     const [calls, performance] = await Promise.all([
       this.prisma.call.findMany({
         where,
@@ -227,16 +220,30 @@ export class CallsService {
         },
       }),
       effectiveOrgId
-        ? prisma.orgPerformanceSettings.findUnique({
-            where: { orgId: effectiveOrgId },
-            select: {
-              callsGoal: true,
-              connectsGoal: true,
-              qualifiedGoal: true,
-              bookedGoal: true,
-              bookingsEnabled: true,
-            },
-          })
+        ? Promise.all([
+            userPerformanceSettings?.findUnique
+              ? userPerformanceSettings.findUnique({
+              where: { orgId_userId: { orgId: effectiveOrgId, userId } },
+              select: {
+                callsGoal: true,
+                connectsGoal: true,
+                qualifiedGoal: true,
+                bookedGoal: true,
+                bookingsEnabled: true,
+              },
+            })
+              : Promise.resolve(null),
+            prisma.orgPerformanceSettings.findUnique({
+              where: { orgId: effectiveOrgId },
+              select: {
+                callsGoal: true,
+                connectsGoal: true,
+                qualifiedGoal: true,
+                bookedGoal: true,
+                bookingsEnabled: true,
+              },
+            }),
+          ]).then(([userPerformance, orgPerformance]) => userPerformance ?? orgPerformance)
         : Promise.resolve(null),
     ]);
 

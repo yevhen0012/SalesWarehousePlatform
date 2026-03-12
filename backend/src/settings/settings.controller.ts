@@ -10,8 +10,12 @@ export class SettingsController {
   constructor(private readonly settings: SettingsService) {}
 
   @Get()
-  async getAll(@CurrentUser() user: JWTPayload, @Query('orgId') orgId?: string) {
-    return this.settings.getAll(user, orgId);
+  async getAll(
+    @CurrentUser() user: JWTPayload,
+    @Query('orgId') orgId?: string,
+    @Query('targetUserId') targetUserId?: string,
+  ) {
+    return this.settings.getAll(user, orgId, targetUserId);
   }
 
   @Patch()

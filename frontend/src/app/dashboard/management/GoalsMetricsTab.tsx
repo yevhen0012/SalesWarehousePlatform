@@ -56,9 +56,15 @@ export function GoalsMetricsTab() {
   const availableOrgs = useMemo(() => orgs ?? [], [orgs]);
   const initialOrgId = user?.organizationId ?? availableOrgs[0]?.id ?? "";
   const [selectedOrgId, setSelectedOrgId] = useState(initialOrgId);
+  const [members, setMembers] = useState<
+    Array<{ user_id: string; email: string | null; full_name: string | null; role: "admin" | "member" | "viewer" }>
+  >([]);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [selectedUserId, setSelectedUserId] = useState("");
   const [form, setForm] = useState<PerformanceForm>(DEFAULTS);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [performanceScope, setPerformanceScope] = useState<"org" | "user">("org");
 
   useEffect(() => {
     if (!selectedOrgId && initialOrgId) {
@@ -66,15 +72,16 @@ export function GoalsMetricsTab() {
     }
   }, [initialOrgId, selectedOrgId]);
 
-  const loadSettings = useCallback(async (orgId: string) => {
+  const loadSettings = useCallback(async (orgId: string, targetUserId?: string) => {
     if (!orgId) {
       setLoading(false);
       return;
     }
     setLoading(true);
     try {
-      const data = await api.getSettings(orgId);
+      const data = await api.getSettings(orgId, targetUserId);
       setForm(data.performance ?? DEFAULTS);
+      setPerformanceScope(data.performanceScope ?? (targetUserId ? "user" : "org"));
     } catch (err: unknown) {
       toast.error((err as { message?: string })?.message ?? "Failed to load goal settings");
     } finally {
@@ -83,8 +90,30 @@ export function GoalsMetricsTab() {
   }, []);
 
   useEffect(() => {
-    void loadSettings(selectedOrgId);
-  }, [loadSettings, selectedOrgId]);
+    void loadSettings(selectedOrgId, selectedUserId || undefined);
+  }, [loadSettings, selectedOrgId, selectedUserId]);
+
+  useEffect(() => {
+    if (!selectedOrgId) {
+      setMembers([]);
+      setSelectedUserId("");
+      return;
+    }
+    setMembersLoading(true);
+    api
+      .getOrgMembers(selectedOrgId)
+      .then((res) => {
+        setMembers(res.members);
+        setSelectedUserId((current) =>
+          current && res.members.some((member) => member.user_id === current) ? current : ""
+        );
+      })
+      .catch((err: unknown) => {
+        setMembers([]);
+        toast.error((err as { message?: string })?.message ?? "Failed to load organization users");
+      })
+      .finally(() => setMembersLoading(false));
+  }, [selectedOrgId]);
 
   async function handleSave() {
     if (!selectedOrgId) return;
@@ -92,6 +121,7 @@ export function GoalsMetricsTab() {
     try {
       await api.saveSettings({
         organization: { orgId: selectedOrgId },
+        ...(selectedUserId ? { targetUserId: selectedUserId } : {}),
         performance: {
           callsGoal: form.callsGoal,
           connectsGoal: form.connectsGoal,
@@ -148,7 +178,10 @@ export function GoalsMetricsTab() {
             <label className="mb-1 block text-sm font-medium text-text-secondary">Organisation</label>
             <select
               value={selectedOrgId}
-              onChange={(e) => setSelectedOrgId(e.target.value)}
+              onChange={(e) => {
+                setSelectedOrgId(e.target.value);
+                setSelectedUserId("");
+              }}
               className="w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-text-primary focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus"
             >
               <option value="">Select organisation…</option>
@@ -158,6 +191,26 @@ export function GoalsMetricsTab() {
                 </option>
               ))}
             </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium text-text-secondary">User</label>
+            <select
+              value={selectedUserId}
+              onChange={(e) => setSelectedUserId(e.target.value)}
+              disabled={!selectedOrgId || membersLoading}
+              className="w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-text-primary focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <option value="">Organization default target</option>
+              {members.map((member) => (
+                <option key={member.user_id} value={member.user_id}>
+                  {(member.full_name ?? member.email ?? member.user_id) + ` (${member.role})`}
+                </option>
+              ))}
+            </select>
+            <p className="mt-2 text-xs text-text-muted">
+              Choose a user to set a personal goal override. Leave this on organization default to update the shared org target.
+            </p>
           </div>
 
           {loading ? (
@@ -189,6 +242,19 @@ export function GoalsMetricsTab() {
                     <p className="mt-2 text-xs text-text-muted">{field.helper}</p>
                   </div>
                 ))}
+              </div>
+
+              <div className="rounded-lg border border-border-default bg-canvas p-4">
+                <p className="text-sm font-medium text-text-primary">
+                  {selectedUserId ? "Editing user-specific goals" : "Editing organization default goals"}
+                </p>
+                <p className="mt-1 text-sm text-text-muted">
+                  {selectedUserId
+                    ? performanceScope === "user"
+                      ? "These targets override the organization defaults for the selected user."
+                      : "Saving now will create a user-specific override for the selected user."
+                    : "These targets apply to users in the org unless a personal override has been set."}
+                </p>
               </div>
 
               <div className="rounded-lg border border-border-default bg-canvas p-4">

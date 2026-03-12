@@ -66,6 +66,7 @@ model User {
   organizationMembers     OrganizationMember[]
   ringcentralTokens       RingcentralToken[]
   userNotificationSettings UserNotificationSettings?
+  performanceSettings     UserPerformanceSettings[]
   calls                   Call[]
   violations              Violation[]
   complianceAlerts        ComplianceAlert[]
@@ -107,6 +108,7 @@ model Organization {
   compliance  OrgComplianceSettings?
   quality     OrgQualitySettings?
   performance OrgPerformanceSettings?
+  userPerformanceSettings UserPerformanceSettings[]
   complianceRules ComplianceRule[]
   @@map("organizations")
 }
@@ -210,6 +212,25 @@ model OrgPerformanceSettings {
   updatedAt       DateTime @updatedAt @map("updated_at")
   org             Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   @@map("org_performance_settings")
+}
+
+model UserPerformanceSettings {
+  id              String   @id @default(uuid()) @db.Uuid
+  orgId           String   @map("org_id") @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  callsGoal       Int      @default(50) @map("calls_goal")
+  connectsGoal    Int      @default(20) @map("connects_goal")
+  qualifiedGoal   Int      @default(5) @map("qualified_goal")
+  bookedGoal      Int      @default(2) @map("booked_goal")
+  bookingsEnabled Boolean  @default(true) @map("bookings_enabled")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  org             Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, userId])
+  @@index([userId])
+  @@map("user_performance_settings")
 }
 
 model Call {

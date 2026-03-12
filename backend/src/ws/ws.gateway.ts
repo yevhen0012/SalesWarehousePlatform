@@ -54,6 +54,8 @@ type CallComplianceState = {
   orgId: string | null;
   userId: string | null;
   lastSuggestion: string | null;
+  lastAssistantMessage: string | null;
+  lastAssistantMessageAt: number;
 };
 
 const callComplianceState = new Map<string, CallComplianceState>();
@@ -64,6 +66,7 @@ const callAlertsLogged = new Map<string, Set<string>>();
 
 const WS_RATE_LIMIT_WINDOW_MS = 1000;
 const WS_RATE_LIMIT_MAX = 100;
+const ASSISTANT_MESSAGE_INTERVAL_MS = 10000;
 const clientMessageCounts = new WeakMap<WebSocket, { count: number; windowStart: number }>();
 
 @WebSocketGateway({
@@ -265,6 +268,26 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
       this.broadcastToCall(callId, { type: 'assistant-suggestion', text: suggestion });
       await this.persistAssistantLog(callId, combinedTranscript, suggestion);
     }
+
+    const now = Date.now();
+    if (now - state.lastAssistantMessageAt < ASSISTANT_MESSAGE_INTERVAL_MS) {
+      return;
+    }
+    const assistantMessage = this.aiAssistant.generateRealtimeAssistantMessage({
+      repTranscript: state.repTranscript,
+      customerTranscript: state.customerTranscript,
+      aiTranscript: state.aiTranscript,
+      violatedRules,
+    });
+    if (assistantMessage && assistantMessage !== state.lastAssistantMessage) {
+      state.lastAssistantMessage = assistantMessage;
+      state.lastAssistantMessageAt = now;
+      this.broadcastToCall(callId, {
+        type: 'assistant-message',
+        text: assistantMessage,
+        timestamp: Math.floor(now / 1000),
+      });
+    }
   }
 
   @SubscribeMessage('message')
@@ -306,6 +329,8 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
         orgId,
         userId: client.userId ?? null,
         lastSuggestion: null,
+        lastAssistantMessage: null,
+        lastAssistantMessageAt: Date.now(),
       });
     }
     const state = callComplianceState.get(callId)!;
@@ -346,6 +371,8 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
             orgId: null,
             userId: null,
             lastSuggestion: null,
+            lastAssistantMessage: null,
+            lastAssistantMessageAt: Date.now(),
           };
           s.satisfiedRules = satisfiedRules;
           callComplianceState.set(callId, s);
@@ -459,6 +486,8 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
       orgId: client.orgId ?? null,
       userId: client.userId ?? null,
       lastSuggestion: null,
+      lastAssistantMessage: null,
+      lastAssistantMessageAt: Date.now(),
     };
     state.aiTranscript = `${state.aiTranscript} ${text}`.trim();
     callComplianceState.set(callId, state);
@@ -524,6 +553,8 @@ export class WSGateway implements OnGatewayConnection, OnGatewayDisconnect {
       orgId: null,
       userId: null,
       lastSuggestion: null,
+      lastAssistantMessage: null,
+      lastAssistantMessageAt: Date.now(),
     };
     if (state.userId == null) state.userId = client.userId ?? null;
     if (speaker === 'rep') {

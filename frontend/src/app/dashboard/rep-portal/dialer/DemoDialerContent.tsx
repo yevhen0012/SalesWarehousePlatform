@@ -291,6 +291,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   const [isListening, setIsListening] = useState(false);
   const [assistantQuery, setAssistantQuery] = useState("");
   const [assistantReplyLoading, setAssistantReplyLoading] = useState(false);
+  const [assistantMessages, setAssistantMessages] = useState<Array<{ text: string; timestamp: number }>>([]);
   /** AssemblyAI STT stream for AI assistant: accumulated final + current partial */
   const [assistantTranscriptAccumulated, setAssistantTranscriptAccumulated] = useState("");
   const [assistantTranscriptPartial, setAssistantTranscriptPartial] = useState("");
@@ -382,6 +383,14 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
       const suggestionText = (msg as { text: string }).text;
       console.log("[RAG Assistant] step — received assistant-suggestion", { text: suggestionText.slice(0, 80) });
       setAssistantSuggestion(suggestionText);
+    }
+    if (msg.type === "assistant-message" && typeof (msg as { text?: string }).text === "string") {
+      const assistantMessage = (msg as { text: string }).text.trim();
+      if (!assistantMessage) return;
+      setAssistantMessages((prev) => {
+        if (prev[prev.length - 1]?.text === assistantMessage) return prev;
+        return [...prev, { text: assistantMessage, timestamp: msg.timestamp ?? Math.floor(Date.now() / 1000) }].slice(-12);
+      });
     }
   }, []);
 
@@ -907,6 +916,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     setAssistantTranscriptAccumulated("");
     setAssistantTranscriptPartial("");
     setAssistantSuggestion("");
+    setAssistantMessages([]);
     setSavedCall(null);
     requestAnimationFrame(() => document.querySelector("main")?.scrollTo({ top: 0, behavior: "auto" }));
   };
@@ -1055,6 +1065,17 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
     : CALL_OUTCOMES.filter((option) => !option.toLowerCase().includes("booked"));
   const transcriptContainsViolation = /\bviolation\b/i.test(transcriptText);
   const showViolationAlert = isActive && (violatedRules.length > 0 || transcriptContainsViolation);
+  const liveTranscriptStatus = !isActive
+    ? "Transcript activates when a live call starts."
+    : transcripts.length > 0
+      ? "Live transcript is updating during the call."
+      : USE_ASSEMBLYAI_LIVE_TRANSCRIPTION
+        ? callStream
+          ? "Listening for rep and customer audio now."
+          : "Listening for rep audio now. Include tab audio to capture the customer too."
+        : isListening
+          ? "Browser speech recognition is listening now."
+          : "Start live transcript to begin capturing speech.";
 
   if (!hasDialerAccess) {
     return (
@@ -1354,6 +1375,46 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                   </span>
                 </div>
               )}
+              {(isActive || transcripts.length > 0 || assistantSuggestion || violatedRules.length > 0) && (
+                <div className="border-b border-border-default bg-muted-bg/30 px-5 py-4">
+                  <div className="grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+                    <div className="rounded-lg border border-accent-blue/20 bg-accent-blue/5 p-3">
+                      <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-accent-blue-light">
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        Live Transcription
+                      </p>
+                      <p className="mt-1 text-sm text-text-primary">{liveTranscriptStatus}</p>
+                      {USE_ASSEMBLYAI_LIVE_TRANSCRIPTION && isActive && (
+                        <p className="mt-2 text-xs text-text-muted">
+                          Agent audio uses AssemblyAI continuously. Customer audio appears too when tab audio sharing is enabled.
+                        </p>
+                      )}
+                    </div>
+                    <div className="rounded-lg border border-accent-amber/20 bg-accent-amber/5 p-3">
+                      <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-accent-amber">
+                        <Sparkles className="h-3.5 w-3.5" />
+                        Live AI Signals
+                      </p>
+                      {violatedRules.length > 0 ? (
+                        <ul className="mt-2 space-y-1 text-sm text-accent-red">
+                          {violatedRules.slice(0, 3).map((violation, index) => (
+                            <li key={`${violation.name}-${index}`}>
+                              Compliance issue: {violation.name}
+                              {violation.matchedIn ? ` (${violation.matchedIn})` : ""}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : assistantSuggestion ? (
+                        <p className="mt-1 text-sm text-text-primary">{assistantSuggestion}</p>
+                      ) : (
+                        <p className="mt-1 text-sm text-text-secondary">
+                          AI prompts and compliance flags will appear here while the call is live.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
               {/* Include all tab audio — Rep + Customer transcribed separately */}
               {showDialer && USE_ASSEMBLYAI_LIVE_TRANSCRIPTION && (
                 <div
@@ -1548,6 +1609,18 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                     <h2 className="text-base font-semibold text-text-primary">AI Call Assistant</h2>
                   </div>
                   <div className="space-y-4 px-5 py-6">
+                    {assistantMessages.length > 0 && (
+                      <div className="rounded-lg border border-accent-cyan/20 bg-accent-cyan/5 p-3">
+                        <p className="text-xs font-medium uppercase tracking-wide text-accent-cyan">AI Responses This Call</p>
+                        <div className="mt-2 space-y-2">
+                          {assistantMessages.slice().reverse().map((message, index) => (
+                            <div key={`${message.timestamp}-${index}`} className="rounded-md bg-surface/70 px-3 py-2 text-sm text-text-primary">
+                              {message.text}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     {assistantTranscript && (
                       <div className="rounded-lg border border-accent-blue/20 bg-accent-blue/5 p-3">
                         <p className="text-xs font-medium uppercase tracking-wide text-accent-blue-light">STT (AssemblyAI)</p>
@@ -1599,7 +1672,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                       </button>
                     </div>
                     <p className="flex items-center justify-center gap-1.5 text-xs text-text-muted">
-                      <Sparkles className="h-3.5 w-3.5" /> Human speech uses AssemblyAI, while AI replies are injected from raw text before speech synthesis
+                      <Sparkles className="h-3.5 w-3.5" /> Human speech uses AssemblyAI, and AI coaching responses refresh from the running transcript about every 10 seconds
                     </p>
                     {assistantReplyLoading && (
                       <p className="text-center text-xs text-text-muted">Generating AI reply…</p>

@@ -468,8 +468,11 @@ export const api = {
   },
 
   /** Get all settings (profile, notifications, organization, compliance, quality). */
-  async getSettings(orgId?: string): Promise<SettingsResponse> {
-    const url = orgId ? `/settings?orgId=${encodeURIComponent(orgId)}` : "/settings";
+  async getSettings(orgId?: string, targetUserId?: string): Promise<SettingsResponse> {
+    const params = new URLSearchParams();
+    if (orgId) params.set("orgId", orgId);
+    if (targetUserId) params.set("targetUserId", targetUserId);
+    const url = params.toString() ? `/settings?${params.toString()}` : "/settings";
     return request<SettingsResponse>(url, { auth: true });
   },
 
@@ -817,6 +820,8 @@ export type SettingsResponse = {
     bookedGoal: number;
     bookingsEnabled: boolean;
   } | null;
+  performanceScope?: "org" | "user";
+  targetUserId?: string | null;
   orgId: string | null;
 };
 
@@ -829,6 +834,7 @@ export type SaveSettingsPayload = {
     weeklyReport?: boolean;
   };
   organization?: { orgId: string; name?: string; industry?: string; companySize?: string };
+  targetUserId?: string;
   compliance?: { autoReview?: boolean; requireDisclosure?: boolean; autoFlagThreshold?: number };
   quality?: { minQaScore?: number; autoApproveThreshold?: number; enableEscalation?: boolean };
   performance?: {
