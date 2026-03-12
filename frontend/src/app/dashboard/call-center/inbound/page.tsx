@@ -30,25 +30,26 @@ export default function InboundCenterPage() {
   );
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
+    <div className="min-h-full bg-canvas p-6">
+      <div className="mx-auto max-w-[1400px]">
       <div className="mb-6">
-        <h1 className="flex items-center gap-2 text-2xl font-bold text-zinc-900 dark:text-zinc-50">
-          <Phone className="h-7 w-7 text-zinc-600 dark:text-zinc-400" />
+        <h1 className="flex items-center gap-2 text-page-title">
+          <Phone className="h-7 w-7 text-text-muted" />
           Inbound Call Center
         </h1>
-        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="mt-1 text-sm text-text-muted">
           Manage inbound calls, phone integrations, and live queue monitoring
         </p>
       </div>
 
-      <div className="mb-6 flex gap-0 border-b border-zinc-200 dark:border-zinc-700">
+      <div className="mb-6 flex gap-0 border-b border-border-default">
         <button
           type="button"
           onClick={() => setTab("live")}
           className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
             tab === "live"
-              ? "border-zinc-900 text-zinc-900 dark:border-zinc-100 dark:text-zinc-100"
-              : "border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300"
+              ? "border-accent-blue text-text-primary"
+              : "border-transparent text-text-muted hover:text-text-secondary"
           }`}
         >
           <Activity className="h-4 w-4" />
@@ -59,8 +60,8 @@ export default function InboundCenterPage() {
           onClick={() => setTab("phone")}
           className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
             tab === "phone"
-              ? "border-zinc-900 text-zinc-900 dark:border-zinc-100 dark:text-zinc-100"
-              : "border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300"
+              ? "border-accent-blue text-text-primary"
+              : "border-transparent text-text-muted hover:text-text-secondary"
           }`}
         >
           <Settings className="h-4 w-4" />
@@ -71,8 +72,8 @@ export default function InboundCenterPage() {
           onClick={() => setTab("analytics")}
           className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
             tab === "analytics"
-              ? "border-zinc-900 text-zinc-900 dark:border-zinc-100 dark:text-zinc-100"
-              : "border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300"
+              ? "border-accent-blue text-text-primary"
+              : "border-transparent text-text-muted hover:text-text-secondary"
           }`}
         >
           <BarChart3 className="h-4 w-4" />
@@ -81,39 +82,33 @@ export default function InboundCenterPage() {
       </div>
 
       {tab === "live" && (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white py-16 dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="mb-4 flex h-24 w-24 items-center justify-center rounded-full border-2 border-dashed border-zinc-200 dark:border-zinc-700">
-            <PhoneIncoming className="h-12 w-12 text-zinc-300 dark:text-zinc-600" />
+        <div className="flex flex-col items-center justify-center rounded-lg border border-border-default bg-surface py-16">
+          <div className="mb-4 flex h-24 w-24 items-center justify-center rounded-full border-2 border-dashed border-border-default">
+            <PhoneIncoming className="h-12 w-12 text-text-disabled" />
           </div>
-          <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+          <h2 className="text-lg font-semibold text-text-primary">
             No Inbound Campaigns
           </h2>
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+          <p className="mt-1 text-sm text-text-muted">
             Create an inbound campaign to start receiving calls
           </p>
-          {/* <Button
-            className="mt-6 bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
-            onClick={() => {}}
-          >
-            Create Campaign
-          </Button> */}
         </div>
       )}
 
       {tab === "phone" && (
-        <div className="rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="flex flex-col gap-4 border-b border-zinc-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-700">
+        <div className="rounded-lg border border-border-default bg-surface">
+          <div className="flex flex-col gap-4 border-b border-border-default px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="flex items-center gap-2 text-base font-semibold text-zinc-900 dark:text-zinc-50">
-                <Phone className="h-5 w-5 text-zinc-500 dark:text-zinc-400" />
+              <h2 className="flex items-center gap-2 text-base font-semibold text-text-primary">
+                <Phone className="h-5 w-5 text-text-muted" />
                 Phone System Integration
               </h2>
-              <p className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">
+              <p className="mt-0.5 text-sm text-text-muted">
                 Connect your inbound phone system for seamless call management
               </p>
             </div>
             <Button
-              className="shrink-0 bg-blue-600 text-white hover:bg-blue-700 focus-visible:ring-blue-500"
+              className="shrink-0 bg-accent-blue text-white hover:bg-accent-blue-light focus-visible:ring-accent-blue"
               leftIcon={<Plus className="h-4 w-4" />}
               onClick={() => setModalOpen(true)}
             >
@@ -121,17 +116,17 @@ export default function InboundCenterPage() {
             </Button>
           </div>
           <div className="flex flex-col items-center justify-center py-16">
-            <div className="mb-4 flex h-24 w-24 items-center justify-center rounded-full border-2 border-dashed border-zinc-200 dark:border-zinc-700">
-              <Phone className="h-12 w-12 text-zinc-300 dark:text-zinc-600" />
+            <div className="mb-4 flex h-24 w-24 items-center justify-center rounded-full border-2 border-dashed border-border-default">
+              <Phone className="h-12 w-12 text-text-disabled" />
             </div>
-            <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+            <h3 className="text-lg font-semibold text-text-primary">
               No Phone Integration
             </h3>
-            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+            <p className="mt-1 text-sm text-text-muted">
               Connect your phone system to start managing inbound calls
             </p>
             <Button
-              className="mt-6 bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+              className="mt-6 bg-elevated text-text-primary hover:bg-subtle"
               leftIcon={<Plus className="h-4 w-4" />}
               onClick={() => setModalOpen(true)}
             >
@@ -142,14 +137,14 @@ export default function InboundCenterPage() {
       )}
 
       {tab === "analytics" && (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white py-16 dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="mb-4 flex h-24 w-24 items-center justify-center rounded-lg bg-zinc-100 dark:bg-zinc-800">
-            <BarChart3 className="h-12 w-12 text-zinc-400 dark:text-zinc-500" />
+        <div className="flex flex-col items-center justify-center rounded-lg border border-border-default bg-surface py-16">
+          <div className="mb-4 flex h-24 w-24 items-center justify-center rounded-lg bg-subtle">
+            <BarChart3 className="h-12 w-12 text-text-muted" />
           </div>
-          <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+          <h2 className="text-lg font-semibold text-text-primary">
             Inbound Analytics
           </h2>
-          <p className="mt-2 max-w-sm text-center text-sm text-zinc-500 dark:text-zinc-400">
+          <p className="mt-2 max-w-sm text-center text-sm text-text-muted">
             Coming soon: Call volume, wait times, abandonment rates, and more
           </p>
         </div>
@@ -161,28 +156,28 @@ export default function InboundCenterPage() {
           onClick={() => setModalOpen(false)}
         >
           <div
-            className="w-full max-w-lg rounded-xl bg-white shadow-xl dark:bg-zinc-900"
+            className="w-full max-w-lg rounded-lg bg-surface"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4 dark:border-zinc-700">
+            <div className="flex items-center justify-between border-b border-border-default px-5 py-4">
               <div>
-                <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+                <h3 className="text-lg font-semibold text-text-primary">
                   Configure Phone Integration
                 </h3>
-                <p className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">
+                <p className="mt-0.5 text-sm text-text-muted">
                   Connect your phone system to enable inbound call management
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="rounded p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-300"
+                className="rounded p-1.5 text-text-muted hover:bg-subtle hover:text-text-secondary"
                 aria-label="Close"
               >
                 <span className="text-xl leading-none">×</span>
               </button>
             </div>
-            <div className="flex gap-0 border-b border-zinc-200 dark:border-zinc-700">
+            <div className="flex gap-0 border-b border-border-default">
               {(["basic", "numbers", "ivr", "settings"] as const).map((t) => (
                 <button
                   key={t}
@@ -190,8 +185,8 @@ export default function InboundCenterPage() {
                   onClick={() => setModalTab(t)}
                   className={`px-4 py-2.5 text-sm font-medium ${
                     modalTab === t
-                      ? "border-b-2 border-zinc-900 text-zinc-900 dark:border-zinc-100 dark:text-zinc-100"
-                      : "text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300"
+                      ? "border-b-2 border-accent-blue text-text-primary"
+                      : "text-text-muted hover:text-text-secondary"
                   }`}
                 >
                   {t === "basic" && "Basic Setup"}
@@ -205,7 +200,7 @@ export default function InboundCenterPage() {
               {modalTab === "basic" && (
                 <div className="space-y-4">
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                    <label className="mb-1 block text-sm font-medium text-text-secondary">
                       Integration Name *
                     </label>
                     <input
@@ -213,17 +208,17 @@ export default function InboundCenterPage() {
                       placeholder="e.g., Main Sales Line"
                       value={integrationName}
                       onChange={(e) => setIntegrationName(e.target.value)}
-                      className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-400 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                      className="w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-sm text-text-primary placeholder:text-text-disabled focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                    <label className="mb-1 block text-sm font-medium text-text-secondary">
                       Provider
                     </label>
                     <select
                       value={provider}
                       onChange={(e) => setProvider(e.target.value)}
-                      className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-400 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                      className="w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-sm text-text-primary focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus"
                     >
                       <option>Twilio</option>
                       <option>Vonage</option>
@@ -234,13 +229,13 @@ export default function InboundCenterPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                    <label className="mb-1 block text-sm font-medium text-text-secondary">
                       Integration Type
                     </label>
                     <select
                       value={integrationType}
                       onChange={(e) => setIntegrationType(e.target.value)}
-                      className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-400 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                      className="w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-sm text-text-primary focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus"
                     >
                       <option>API Integration</option>
                       <option>SIP Trunk</option>
@@ -252,19 +247,19 @@ export default function InboundCenterPage() {
               )}
               {modalTab === "numbers" && (
                 <div className="space-y-4">
-                  <h4 className="text-sm font-medium text-zinc-900 dark:text-zinc-50">
+                  <h4 className="text-sm font-medium text-text-primary">
                     Phone Numbers
                   </h4>
                   <div className="grid grid-cols-2 gap-3">
                     <input
                       type="tel"
                       placeholder="Phone number"
-                      className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-400 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                      className="rounded-lg border border-border-default bg-surface px-3 py-2 text-sm text-text-primary placeholder:text-text-disabled focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus"
                     />
                     <input
                       type="text"
                       placeholder="Label (e.g., Sales)"
-                      className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-400 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                      className="rounded-lg border border-border-default bg-surface px-3 py-2 text-sm text-text-primary placeholder:text-text-disabled focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus"
                     />
                   </div>
                   <Button variant="outline" size="sm" leftIcon={<Plus className="h-4 w-4" />}>
@@ -274,12 +269,12 @@ export default function InboundCenterPage() {
               )}
               {modalTab === "ivr" && (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between rounded-lg border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
+                  <div className="flex items-center justify-between rounded-lg border border-border-default bg-subtle p-4">
                     <div>
-                      <p className="font-medium text-zinc-900 dark:text-zinc-50">
+                      <p className="font-medium text-text-primary">
                         Enable IVR Menu
                       </p>
-                      <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                      <p className="text-sm text-text-muted">
                         Let callers choose options before connecting
                       </p>
                     </div>
@@ -289,11 +284,11 @@ export default function InboundCenterPage() {
                       aria-checked={ivrEnabled}
                       onClick={() => setIvrEnabled(!ivrEnabled)}
                       className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${
-                        ivrEnabled ? "bg-blue-600" : "bg-zinc-200 dark:bg-zinc-600"
+                        ivrEnabled ? "bg-accent-blue" : "bg-muted-bg"
                       }`}
                     >
                       <span
-                        className={`pointer-events-none inline-block h-5 w-5 translate-y-0.5 rounded-full bg-white shadow transition-transform ${
+                        className={`pointer-events-none inline-block h-5 w-5 translate-y-0.5 rounded-full bg-text-primary transition-transform ${
                           ivrEnabled ? "translate-x-5" : "translate-x-0.5"
                         }`}
                       />
@@ -303,12 +298,12 @@ export default function InboundCenterPage() {
               )}
               {modalTab === "settings" && (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
+                  <div className="flex items-center justify-between rounded-lg border border-border-default p-4">
                     <div>
-                      <p className="font-medium text-zinc-900 dark:text-zinc-50">
+                      <p className="font-medium text-text-primary">
                         Call Recording
                       </p>
-                      <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                      <p className="text-sm text-text-muted">
                         Record all inbound calls
                       </p>
                     </div>
@@ -318,22 +313,22 @@ export default function InboundCenterPage() {
                       aria-checked={callRecording}
                       onClick={() => setCallRecording(!callRecording)}
                       className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${
-                        callRecording ? "bg-blue-600" : "bg-zinc-200 dark:bg-zinc-600"
+                        callRecording ? "bg-accent-blue" : "bg-muted-bg"
                       }`}
                     >
                       <span
-                        className={`pointer-events-none inline-block h-5 w-5 translate-y-0.5 rounded-full bg-white shadow transition-transform ${
+                        className={`pointer-events-none inline-block h-5 w-5 translate-y-0.5 rounded-full bg-text-primary transition-transform ${
                           callRecording ? "translate-x-5" : "translate-x-0.5"
                         }`}
                       />
                     </button>
                   </div>
-                  <div className="flex items-center justify-between rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
+                  <div className="flex items-center justify-between rounded-lg border border-border-default p-4">
                     <div>
-                      <p className="font-medium text-zinc-900 dark:text-zinc-50">
+                      <p className="font-medium text-text-primary">
                         Call Whisper
                       </p>
-                      <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                      <p className="text-sm text-text-muted">
                         Play message to rep before connecting
                       </p>
                     </div>
@@ -343,22 +338,22 @@ export default function InboundCenterPage() {
                       aria-checked={callWhisper}
                       onClick={() => setCallWhisper(!callWhisper)}
                       className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${
-                        callWhisper ? "bg-blue-600" : "bg-zinc-200 dark:bg-zinc-600"
+                        callWhisper ? "bg-accent-blue" : "bg-muted-bg"
                       }`}
                     >
                       <span
-                        className={`pointer-events-none inline-block h-5 w-5 translate-y-0.5 rounded-full bg-white shadow transition-transform ${
+                        className={`pointer-events-none inline-block h-5 w-5 translate-y-0.5 rounded-full bg-text-primary transition-transform ${
                           callWhisper ? "translate-x-5" : "translate-x-0.5"
                         }`}
                       />
                     </button>
                   </div>
-                  <div className="flex items-center justify-between rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
+                  <div className="flex items-center justify-between rounded-lg border border-border-default p-4">
                     <div>
-                      <p className="font-medium text-zinc-900 dark:text-zinc-50">
+                      <p className="font-medium text-text-primary">
                         Voicemail
                       </p>
-                      <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                      <p className="text-sm text-text-muted">
                         Enable voicemail for missed calls
                       </p>
                     </div>
@@ -368,36 +363,36 @@ export default function InboundCenterPage() {
                       aria-checked={voicemail}
                       onClick={() => setVoicemail(!voicemail)}
                       className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${
-                        voicemail ? "bg-blue-600" : "bg-zinc-200 dark:bg-zinc-600"
+                        voicemail ? "bg-accent-blue" : "bg-muted-bg"
                       }`}
                     >
                       <span
-                        className={`pointer-events-none inline-block h-5 w-5 translate-y-0.5 rounded-full bg-white shadow transition-transform ${
+                        className={`pointer-events-none inline-block h-5 w-5 translate-y-0.5 rounded-full bg-text-primary transition-transform ${
                           voicemail ? "translate-x-5" : "translate-x-0.5"
                         }`}
                       />
                     </button>
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                    <label className="mb-1 block text-sm font-medium text-text-secondary">
                       After Hours Message
                     </label>
                     <textarea
                       value={afterHoursMessage}
                       onChange={(e) => setAfterHoursMessage(e.target.value)}
                       rows={3}
-                      className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-400 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                      className="w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-sm text-text-primary placeholder:text-text-disabled focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus"
                     />
                   </div>
                 </div>
               )}
             </div>
-            <div className="flex justify-end gap-2 border-t border-zinc-200 px-5 py-4 dark:border-zinc-700">
+            <div className="flex justify-end gap-2 border-t border-border-default px-5 py-4">
               <Button variant="outline" onClick={() => setModalOpen(false)}>
                 Cancel
               </Button>
               <Button
-                className="bg-zinc-800 text-white hover:bg-zinc-700 dark:bg-zinc-200 dark:text-zinc-900 dark:hover:bg-zinc-300"
+                className="bg-elevated text-text-primary hover:bg-subtle"
                 disabled={!integrationName.trim()}
               >
                 Create Integration
@@ -406,6 +401,7 @@ export default function InboundCenterPage() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

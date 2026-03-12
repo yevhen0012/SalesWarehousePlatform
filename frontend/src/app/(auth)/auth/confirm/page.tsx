@@ -40,12 +40,12 @@ export default function ConfirmEmailPage() {
         <div className="flex flex-col gap-6 text-center">
           <LogoBadge title="MVP" />
           <div className="flex justify-center">
-            <CheckCircle2 className="h-16 w-16 text-emerald-500" />
+            <CheckCircle2 className="h-16 w-16 text-accent-green" />
           </div>
-          <h1 className="text-2xl font-bold text-black">Email verified</h1>
-          <p className="text-gray-600">Redirecting you to the dashboard…</p>
+          <h1 className="text-2xl font-bold text-text-primary">Email verified</h1>
+          <p className="text-text-muted">Redirecting you to the dashboard…</p>
           <div className="flex justify-center">
-            <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
+            <Loader2 className="h-8 w-8 animate-spin text-text-disabled" />
           </div>
         </div>
       </AuthCard>
@@ -57,13 +57,13 @@ export default function ConfirmEmailPage() {
       <AuthCard>
         <div className="flex flex-col gap-6 text-center">
           <LogoBadge title="MVP" />
-          <h1 className="text-2xl font-bold text-black">Link invalid or expired</h1>
-          <p className="text-gray-600">
+          <h1 className="text-2xl font-bold text-text-primary">Link invalid or expired</h1>
+          <p className="text-text-muted">
             This confirmation link may have expired. Try signing in or request a new link.
           </p>
           <Link
             href="/login"
-            className="rounded-lg bg-gray-900 px-4 py-3 text-center text-sm font-medium text-white hover:bg-gray-800"
+            className="rounded-lg bg-elevated px-4 py-3 text-center text-sm font-medium text-text-primary hover:bg-subtle"
           >
             Go to sign in
           </Link>
@@ -77,9 +77,9 @@ export default function ConfirmEmailPage() {
       <div className="flex flex-col gap-6 text-center">
         <LogoBadge title="MVP" />
         <div className="flex justify-center">
-          <Loader2 className="h-10 w-10 animate-spin text-gray-400" />
+          <Loader2 className="h-10 w-10 animate-spin text-text-disabled" />
         </div>
-        <p className="text-gray-600">Verifying your email…</p>
+        <p className="text-text-muted">Verifying your email…</p>
       </div>
     </AuthCard>
   );

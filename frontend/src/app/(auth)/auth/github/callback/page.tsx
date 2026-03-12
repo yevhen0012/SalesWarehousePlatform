@@ -10,8 +10,8 @@ function GithubCallbackContent() {
     router.replace("/login?error=GitHub+sign-in+is+not+configured");
   }, [router]);
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#F8F9FA]">
-      <p className="text-gray-600">GitHub sign-in is not configured. Redirecting to login…</p>
+    <div className="flex min-h-screen items-center justify-center bg-canvas">
+      <p className="text-text-muted">GitHub sign-in is not configured. Redirecting to login…</p>
     </div>
   );
 }
@@ -20,8 +20,8 @@ export default function GithubCallbackPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#F8F9FA]">
-          <p className="text-gray-600">Signing you in…</p>
+        <div className="flex min-h-screen items-center justify-center bg-canvas">
+          <p className="text-text-muted">Signing you in…</p>
         </div>
       }
     >

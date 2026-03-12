@@ -170,7 +170,7 @@ const DIALPAD_KEYS: { digit: string; letters?: string }[] = [
   { digit: "#", letters: "" },
 ];
 
-const cardBase = "rounded-xl border border-gray-200 bg-white shadow-sm";
+const cardBase = "rounded-xl border border-border-default bg-surface";
 
 function formatTimer(seconds: number) {
   const m = Math.floor(seconds / 60);
@@ -224,11 +224,11 @@ function RcRecordingPlayer({ callId }: { callId: string }) {
     );
   }
   if (status === "loading") {
-    return <p className="text-sm text-gray-500">Loading recording…</p>;
+    return <p className="text-sm text-text-muted">Loading recording…</p>;
   }
   if (status === "error") {
     return (
-      <p className="text-sm text-amber-600">Recording not available. It may take a moment after the call ends.</p>
+      <p className="text-sm text-accent-amber">Recording not available. It may take a moment after the call ends.</p>
     );
   }
   return (
@@ -929,21 +929,21 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
   const showViolationAlert = isActive && (violatedRules.length > 0 || transcriptContainsViolation);
 
   return (
-    <div className="min-h-full bg-gray-100/80 pb-20">
+    <div className="min-h-full bg-canvas pb-20">
       {/* Violation alert banner — during live transcripting when compliance finds violations or transcript mentions violation; save on Save Call */}
       {showViolationAlert && (
         <div
-          className="sticky top-0 z-40 border-b-2 border-red-300 bg-red-50 px-4 py-3 shadow-sm dark:border-red-800 dark:bg-red-950/80"
+          className="sticky top-0 z-40 border-b-2 border-accent-red/30 bg-accent-red/10 px-4 py-3"
           role="alert"
         >
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 shrink-0 text-red-600 dark:text-red-400" />
+              <AlertTriangle className="h-5 w-5 shrink-0 text-accent-red" />
               <div>
-                <p className="font-semibold text-red-800 dark:text-red-200">
+                <p className="font-semibold text-accent-red">
                   Compliance violation{violatedRules.length > 1 ? "s" : ""} detected
                 </p>
-                <p className="text-sm text-red-700 dark:text-red-300">
+                <p className="text-sm text-accent-red">
                   {violatedRules.length > 0
                     ? violatedRules.map((v) => v.name).join(", ")
                     : "Violation mentioned in transcript"}
@@ -955,8 +955,8 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
       )}
       <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Phone</h1>
-          <p className="mt-1 text-sm text-gray-500">Use the dialer below to make and receive calls via the browser (WebRTC). Works in Chrome, Safari, and Firefox.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-text-primary sm:text-3xl">Phone</h1>
+          <p className="mt-1 text-sm text-text-muted">Use the dialer below to make and receive calls via the browser (WebRTC). Works in Chrome, Safari, and Firefox.</p>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[380px_1fr] lg:items-start">
@@ -965,16 +965,16 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
             <section className={`${cardBase} flex w-full flex-col overflow-hidden lg:self-start`} aria-label="Dialer">
               {!showDialer && (
                 <div className="flex flex-col items-center justify-center gap-4 p-8 text-center">
-                  <p className="text-sm font-medium text-gray-700">Connect RingCentral to make and receive calls</p>
-                  <p className="text-xs text-gray-500">Your token is stored securely. The dialer appears after the backend confirms your connection.</p>
+                  <p className="text-sm font-medium text-text-secondary">Connect RingCentral to make and receive calls</p>
+                  <p className="text-xs text-text-muted">Your token is stored securely. The dialer appears after the backend confirms your connection.</p>
                   {rcError && (
-                    <p className="rounded bg-red-50 px-3 py-2 text-xs text-red-800">{rcError}</p>
+                    <p className="rounded bg-accent-red/10 px-3 py-2 text-xs text-accent-red">{rcError}</p>
                   )}
                   <Button
                     type="button"
                     onClick={handleConnectRingCentral}
                     disabled={rcConnecting}
-                    className="inline-flex items-center gap-2 bg-violet-600 text-white hover:bg-violet-700"
+                    className="inline-flex items-center gap-2 bg-accent-blue text-white hover:bg-accent-blue/90"
                   >
                     {rcConnecting ? (
                       <>Connecting…</>
@@ -989,14 +989,14 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
               )}
               {showDialer && (
                 <>
-                  <div className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-100 px-4 py-3">
+                  <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-default px-4 py-3">
                     <div className="flex min-w-0 items-center gap-3">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-violet-600">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-blue/10 text-accent-blue">
                         <Phone className="h-4 w-4" aria-hidden />
                       </span>
                       <div className="min-w-0">
-                        <h2 className="text-sm font-semibold text-gray-900">Dialer</h2>
-                        <p className="text-xs text-gray-500">RingCentral · Dialpad, calls, voicemail</p>
+                        <h2 className="text-sm font-semibold text-text-primary">Dialer</h2>
+                        <p className="text-xs text-text-muted">RingCentral · Dialpad, calls, voicemail</p>
                       </div>
                     </div>
                     {/* {!isActive && (
@@ -1004,7 +1004,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                         type="button"
                         onClick={goToCall}
                         disabled={callStarting}
-                        className="shrink-0 bg-emerald-600 text-white hover:bg-emerald-700"
+                        className="shrink-0 bg-accent-green text-white hover:bg-accent-green/90"
                       >
                         {callStarting ? "Starting…" : "Start call (live transcript)"}
                       </Button>
@@ -1012,9 +1012,9 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                   </div>
                   <div className="h-[600px] shrink-0 overflow-hidden">
                     {/* {isActive && soundStatus === "locked" && (
-                      <div className="mb-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                      <div className="mb-2 rounded-lg border border-accent-amber/30 bg-accent-amber/10 px-4 py-3 text-sm text-accent-amber">
                         <p className="font-medium">Can&apos;t hear the customer?</p>
-                        <p className="mt-1 text-amber-800">
+                        <p className="mt-1 text-accent-amber">
                           Click <strong>&quot;Allow sound for call audio&quot;</strong> in the Live Transcript section (to the right). If you still don&apos;t hear them, <strong>click once inside the RingCentral call area</strong> below so the browser allows call audio.
                         </p>
                       </div>
@@ -1024,7 +1024,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                       title="RingCentral dialer"
                       src={RC_WIDGET_SRC}
                       allow="autoplay; microphone; camera; display-capture"
-                      className="h-full w-full border-0 bg-white"
+                      className="h-full w-full border-0 bg-surface"
                       onLoad={() => {
                         const iframe = document.getElementById('rc-widget') as HTMLIFrameElement;
                         if (iframe?.contentWindow) {
@@ -1033,7 +1033,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                       }}
                     />
                   </div>
-                  {/* <p className="border-t border-gray-100 px-4 py-2 text-center text-[11px] text-gray-500">
+                  {/* <p className="border-t border-border-default px-4 py-2 text-center text-[11px] text-text-muted">
                     Calls use the browser (WebRTC). Safari cannot capture tab audio for customer transcript—use Chrome or Edge for rep + customer transcript.
                   </p> */}
                 </>
@@ -1043,27 +1043,27 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
 
           <div className="flex flex-col gap-6">
             <section className={cardBase}>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-5 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-default px-5 py-4">
                 <div className="flex items-center gap-2">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 text-gray-600">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-subtle text-text-secondary">
                     <FileText className="h-5 w-5" />
                   </span>
-                  <h2 className="text-base font-semibold text-gray-900">
+                  <h2 className="text-base font-semibold text-text-primary">
                     {isEnded ? "Transcript saved for review" : "Live Transcript"}
                     {!USE_ASSEMBLYAI_LIVE_TRANSCRIPTION && isActive && (
-                      <span className="ml-2 text-xs font-normal text-gray-500">(browser speech-to-text)</span>
+                      <span className="ml-2 text-xs font-normal text-text-muted">(browser speech-to-text)</span>
                     )}
                   </h2>
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   {isActive && USE_ASSEMBLYAI_LIVE_TRANSCRIPTION && (
-                    <div className="flex items-center gap-1 rounded-lg border border-gray-200 bg-gray-50 p-1 text-xs" role="group" aria-label="Transcription mode">
-                      <span className="px-2 py-1 text-gray-500">Mode:</span>
+                    <div className="flex items-center gap-1 rounded-lg border border-border-default bg-surface p-1 text-xs" role="group" aria-label="Transcription mode">
+                      <span className="px-2 py-1 text-text-muted">Mode:</span>
                       <button
                         type="button"
                         onClick={callStream ? stopCallStream : undefined}
                         disabled={!!callStream}
-                        className={`rounded-md px-2 py-1 font-medium transition-colors ${!callStream ? "bg-white shadow-sm text-gray-900 ring-1 ring-gray-200" : "text-gray-500 hover:text-gray-700"}`}
+                        className={`rounded-md px-2 py-1 font-medium transition-colors ${!callStream ? "bg-elevated text-text-primary ring-1 ring-border-default" : "text-text-muted hover:text-text-secondary"}`}
                         title="Rep only (mic). Live transcript + RAG for your speech."
                       >
                         1 Rep only
@@ -1072,13 +1072,13 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                         type="button"
                         onClick={!callStream ? startCallStream : undefined}
                         disabled={callStreamRequesting || !!callStream}
-                        className={`rounded-md px-2 py-1 font-medium transition-colors ${callStream ? "bg-white shadow-sm text-gray-900 ring-1 ring-gray-200" : "text-gray-500 hover:text-gray-700"}`}
+                        className={`rounded-md px-2 py-1 font-medium transition-colors ${callStream ? "bg-elevated text-text-primary ring-1 ring-border-default" : "text-text-muted hover:text-text-secondary"}`}
                         title="Rep + Customer (share tab with audio). Transcribe both sides."
                       >
                         2 Rep+Customer
                       </button>
                       <span
-                        className="rounded-md px-2 py-1 text-gray-400"
+                        className="rounded-md px-2 py-1 text-text-disabled"
                         title="Direct rep+customer streams require RingCentral Web Phone SDK or Media Streaming. This app uses the Embeddable widget (browser or RingOut), so this option is not available here."
                       >
                         3 WebRTC (not in app)
@@ -1098,7 +1098,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                           toast.error(getMicErrorMessage(r), { duration: 8000 });
                         }
                       }}
-                      className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 hover:bg-amber-200"
+                      className="flex items-center gap-1 rounded-full bg-accent-amber/10 px-2 py-0.5 text-xs font-medium text-accent-amber hover:bg-accent-amber/20"
                     >
                       <MicOff className="h-3.5 w-3.5" /> Allow mic for live transcription
                     </button>
@@ -1106,7 +1106,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                   {(isActive || (rcConnected && soundStatus !== "unlocked")) && (
                     <>
                       {soundStatus === "unlocked" && (
-                        <span className="flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                        <span className="flex items-center gap-1 rounded-full bg-accent-green/10 px-2 py-0.5 text-xs font-medium text-accent-green">
                           <Volume2 className="h-3.5 w-3.5" /> Sound on
                         </span>
                       )}
@@ -1115,7 +1115,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                           type="button"
                           onClick={allowSound}
                           disabled={soundStatus === "checking"}
-                          className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 hover:bg-amber-200 disabled:opacity-50"
+                          className="flex items-center gap-1 rounded-full bg-accent-amber/10 px-2 py-0.5 text-xs font-medium text-accent-amber hover:bg-accent-amber/20 disabled:opacity-50"
                           title="Required to hear the customer (call audio)"
                         >
                           <VolumeX className="h-3.5 w-3.5" />
@@ -1125,7 +1125,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                     </>
                   )}
                   {isActive && micStatus === "streaming" && (
-                    <span className="flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                    <span className="flex items-center gap-1 rounded-full bg-accent-green/10 px-2 py-0.5 text-xs font-medium text-accent-green">
                       <Mic className="h-3.5 w-3.5" /> Mic active
                     </span>
                   )}
@@ -1134,14 +1134,14 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                       type="button"
                       onClick={startCallStream}
                       disabled={callStreamRequesting}
-                      className="ml-auto rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-700 hover:bg-violet-200 disabled:opacity-50"
+                      className="ml-auto rounded-full bg-accent-blue/10 px-2 py-0.5 text-xs font-medium text-accent-blue-light hover:bg-accent-blue/20 disabled:opacity-50"
                       title="Share this tab and check Share tab audio to include all tab audio"
                     >
                       {callStreamRequesting ? "Sharing…" : "Include all tab audio"}
                     </button>
                   )}
                   {isActive && callStreamRequesting && (
-                    <p className="w-full text-center text-xs text-amber-700">
+                    <p className="w-full text-center text-xs text-accent-amber">
                       In the dialog: choose the <strong>current tab</strong>, then check <strong>☑ Share tab audio</strong> to include all audio.
                     </p>
                   )}
@@ -1149,7 +1149,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                     <button
                       type="button"
                       onClick={stopCallStream}
-                      className="ml-auto rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 hover:bg-emerald-200"
+                      className="ml-auto rounded-full bg-accent-green/10 px-2 py-0.5 text-xs font-medium text-accent-green hover:bg-accent-green/20"
                     >
                       Call audio included ✓
                     </button>
@@ -1158,7 +1158,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                     <button
                       type="button"
                       onClick={() => setTranscripts([])}
-                      className="rounded-lg px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+                      className="rounded-lg px-3 py-1.5 text-sm font-medium text-text-secondary hover:bg-subtle hover:text-text-primary"
                     >
                       Clear history
                     </button>
@@ -1166,16 +1166,16 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                 </div>
               </div>
               {isActive && (
-                <div className="flex flex-wrap items-center gap-3 border-b border-gray-100 bg-gray-50/80 px-5 py-2 text-xs" role="status" aria-label="Audio pipeline status">
-                  <span className={micStatus === "streaming" ? "text-emerald-700 font-medium" : "text-gray-500"}>
+                <div className="flex flex-wrap items-center gap-3 border-b border-border-default bg-surface px-5 py-2 text-xs" role="status" aria-label="Audio pipeline status">
+                  <span className={micStatus === "streaming" ? "text-accent-green font-medium" : "text-text-muted"}>
                     Rep mic: {micStatus === "streaming" ? "ACTIVE" : micStatus === "denied" || micStatus === "error" ? "OFF" : micStatus === "requesting" ? "…" : "—"}
                   </span>
                   {USE_ASSEMBLYAI_LIVE_TRANSCRIPTION && (
-                    <span className={callStream?.getAudioTracks().length ? "text-emerald-700 font-medium" : "text-gray-500"}>
+                    <span className={callStream?.getAudioTracks().length ? "text-accent-green font-medium" : "text-text-muted"}>
                       Customer audio: {callStream?.getAudioTracks().length ? "ACTIVE" : "OFF"}
                     </span>
                   )}
-                  <span className={transcripts.length > 0 ? "text-emerald-700 font-medium" : "text-gray-500"}>
+                  <span className={transcripts.length > 0 ? "text-accent-green font-medium" : "text-text-muted"}>
                     Transcript: {transcripts.length > 0 ? (USE_ASSEMBLYAI_LIVE_TRANSCRIPTION ? "RECEIVING" : "Browser STT") : "—"}
                   </span>
                 </div>
@@ -1183,24 +1183,24 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
               {/* Include all tab audio — Rep + Customer transcribed separately */}
               {showDialer && USE_ASSEMBLYAI_LIVE_TRANSCRIPTION && (
                 <div
-                  className={callStream ? "border-b border-emerald-100 bg-emerald-50/60 px-5 py-4" : "border-b border-violet-100 bg-violet-50/50 px-5 py-4"}
+                  className={callStream ? "border-b border-accent-green/20 bg-accent-green/5 px-5 py-4" : "border-b border-accent-blue/20 bg-accent-blue/5 px-5 py-4"}
                   aria-label="Include call audio for customer transcript"
                 >
                   {callStream ? (
                     <div className="flex items-center justify-between gap-4">
                       <div className="flex items-center gap-3">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-green/10 text-accent-green">
                           <Volume2 className="h-4 w-4" />
                         </span>
                         <div>
-                          <p className="text-sm font-semibold text-emerald-900">Customer audio included</p>
-                          <p className="text-xs text-emerald-700">Rep and Customer are transcribed separately.</p>
+                          <p className="text-sm font-semibold text-accent-green">Customer audio included</p>
+                          <p className="text-xs text-accent-green">Rep and Customer are transcribed separately.</p>
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={stopCallStream}
-                        className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm ring-1 ring-gray-200 hover:bg-gray-50"
+                        className="shrink-0 rounded-lg bg-elevated px-3 py-1.5 text-sm font-medium text-text-secondary ring-1 ring-border-default hover:bg-subtle"
                       >
                         Stop sharing tab
                       </button>
@@ -1208,11 +1208,11 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                   ) : (
                     <div className="flex flex-col items-center justify-center space-y-3 text-center">
                       <div className="flex flex-col items-center gap-2">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-700">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-blue/10 text-accent-blue-light">
                           <Volume2 className="h-4 w-4" />
                         </span>
-                        <h3 className="text-sm font-semibold text-gray-900">Include all audio from the current tab</h3>
-                        <p className="max-w-sm text-xs text-gray-600">
+                        <h3 className="text-sm font-semibold text-text-primary">Include all audio from the current tab</h3>
+                        <p className="max-w-sm text-xs text-text-secondary">
                           {isActive
                             ? "Share this tab to capture all audio from it (you and the customer). In the dialog: choose this tab and check ☑ Share tab audio."
                             : "When you’re on a call, click below to share this tab. We'll capture all audio from the tab. In the dialog: select this tab and check ☑ Share tab audio."}
@@ -1224,16 +1224,16 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                           onClick={isActive ? startCallStream : undefined}
                           disabled={callStreamRequesting || !isActive}
                           title={isActive ? "Share tab with audio to transcribe customer" : "Start a call first to enable"}
-                          className="flex items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
+                          className="flex items-center justify-center gap-2 rounded-lg bg-accent-blue px-4 py-2 text-sm font-medium text-white hover:bg-accent-blue/90 disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           {callStreamRequesting ? "Sharing…" : "Include all tab audio"}
                         </button>
                         {!isActive && (
-                          <p className="text-xs text-gray-500">Button activates when you’re on a call</p>
+                          <p className="text-xs text-text-muted">Button activates when you’re on a call</p>
                         )}
                       </div>
                       {callStreamRequesting && (
-                        <p className="text-xs text-amber-700">
+                        <p className="text-xs text-accent-amber">
                           In the dialog: select the <strong>current tab</strong>, then enable <strong>☑ Share tab audio</strong> to include all audio from that tab.
                         </p>
                       )}
@@ -1246,18 +1246,18 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                   <div className="space-y-3">
                     {transcripts.length === 0 ? (
                       <div className="space-y-3 text-center">
-                        <p className="text-sm text-gray-700">Live transcript will appear here when you speak.</p>
+                        <p className="text-sm text-text-secondary">Live transcript will appear here when you speak.</p>
                         {!USE_ASSEMBLYAI_LIVE_TRANSCRIPTION && isActive && !isListening && (
                           <>
-                            <p className="text-xs text-gray-600">In Safari and some browsers, click below to allow the microphone and start transcript.</p>
-                            <Button type="button" onClick={() => startListening()} className="bg-violet-600 text-white hover:bg-violet-700">
+                            <p className="text-xs text-text-secondary">In Safari and some browsers, click below to allow the microphone and start transcript.</p>
+                            <Button type="button" onClick={() => startListening()} className="bg-accent-blue text-white hover:bg-accent-blue/90">
                               Start live transcript
                             </Button>
                           </>
                         )}
-                        {isActive && isListening && <p className="text-xs text-emerald-600 font-medium">Listening… Speak to see transcript.</p>}
+                        {isActive && isListening && <p className="text-xs text-accent-green font-medium">Listening… Speak to see transcript.</p>}
                         {/* {isActive && (
-                          <p className="text-xs text-gray-500">
+                          <p className="text-xs text-text-muted">
                             {micStatus === "requesting"
                               ? "Requesting microphone… Allow when prompted."
                               : micStatus === "streaming"
@@ -1276,8 +1276,8 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                     ) : (
                       transcripts.map((t, i) => (
                         <div key={`${i}-${t.timestamp}`} className={t.speaker === "rep" ? "text-right" : "text-left"}>
-                          <span className="text-xs font-medium text-gray-500">{t.speaker === "rep" ? "Rep" : "Customer"}</span>
-                          <p className={`mt-0.5 text-sm ${t.speaker === "rep" ? "text-emerald-700 bg-emerald-50 rounded-lg px-3 py-2 inline-block" : "text-gray-700 bg-gray-100 rounded-lg px-3 py-2 inline-block"}`}>
+                          <span className="text-xs font-medium text-text-muted">{t.speaker === "rep" ? "Rep" : "Customer"}</span>
+                          <p className={`mt-0.5 text-sm ${t.speaker === "rep" ? "text-accent-green bg-accent-green/10 rounded-lg px-3 py-2 inline-block" : "text-text-secondary bg-subtle rounded-lg px-3 py-2 inline-block"}`}>
                             {t.text || ""}
                           </p>
                         </div>
@@ -1287,8 +1287,8 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                   </div>
                 ) : (
                   <div className="space-y-2 text-center py-4">
-                    <p className="text-sm text-gray-700">Live transcript appears here during a call.</p>
-                    {/* <p className="text-xs text-gray-500">Click <strong>Start call (live transcript)</strong> above the dialer, then make your call in the widget.</p> */}
+                    <p className="text-sm text-text-secondary">Live transcript appears here during a call.</p>
+                    {/* <p className="text-xs text-text-muted">Click <strong>Start call (live transcript)</strong> above the dialer, then make your call in the widget.</p> */}
                   </div>
                 )}
               </div>
@@ -1296,21 +1296,21 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
 
             {isActive && (
               <div className="grid gap-6 sm:grid-cols-2">
-                <section className="rounded-xl border border-violet-200 bg-violet-50/50 shadow-sm">
-                  <div className="flex items-center gap-2 border-b border-violet-100 px-5 py-4">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-100 text-violet-600">
+                <section className="rounded-xl border border-accent-blue/20 bg-accent-blue/5">
+                  <div className="flex items-center gap-2 border-b border-accent-blue/20 px-5 py-4">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-blue/10 text-accent-blue">
                       <Info className="h-5 w-5" />
                     </span>
-                    <h2 className="text-base font-semibold text-gray-900">Real-Time Compliance Monitor</h2>
-                    <span className="ml-auto flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+                    <h2 className="text-base font-semibold text-text-primary">Real-Time Compliance Monitor</h2>
+                    <span className="ml-auto flex items-center gap-1 rounded-full bg-accent-green/10 px-2.5 py-0.5 text-xs font-medium text-accent-green">
                       <Activity className="h-3.5 w-3.5" /> Active
                     </span>
                   </div>
                   <div className="space-y-4 px-5 py-6">
                     <div>
-                      <p className="text-sm font-medium text-gray-700">Compliance Score</p>
-                      <p className="text-2xl font-bold text-gray-900">{compliancePercentage}%</p>
-                      <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-gray-200">
+                      <p className="text-sm font-medium text-text-secondary">Compliance Score</p>
+                      <p className="text-2xl font-bold text-text-primary">{compliancePercentage}%</p>
+                      <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-muted">
                         <div
                           className="h-full rounded-full transition-all duration-300"
                           style={{
@@ -1324,26 +1324,26 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                       {COMPLIANCE_ITEMS.map((item) => (
                         <div key={item.id} className="flex items-center gap-2">
                           {satisfiedRules.includes(item.id) ? (
-                            <Check className="h-5 w-5 shrink-0 text-emerald-600" />
+                            <Check className="h-5 w-5 shrink-0 text-accent-green" />
                           ) : (
-                            <span className="h-5 w-5 shrink-0 rounded-full border-2 border-gray-300" />
+                            <span className="h-5 w-5 shrink-0 rounded-full border-2 border-border-default" />
                           )}
-                          <span className={`text-sm ${satisfiedRules.includes(item.id) ? "font-medium text-gray-900" : "text-gray-600"}`}>{item.label}</span>
+                          <span className={`text-sm ${satisfiedRules.includes(item.id) ? "font-medium text-text-primary" : "text-text-secondary"}`}>{item.label}</span>
                         </div>
                       ))}
                     </div>
                     {violatedRules.length > 0 && (
-                      <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3">
-                        <p className="flex items-center gap-2 text-sm font-semibold text-red-800">
+                      <div className="mt-4 rounded-lg border border-accent-red/20 bg-accent-red/10 p-3">
+                        <p className="flex items-center gap-2 text-sm font-semibold text-accent-red">
                           <AlertTriangle className="h-4 w-4" />
                           Prohibited language detected
                         </p>
-                        <ul className="mt-2 space-y-1 text-sm text-red-700">
+                        <ul className="mt-2 space-y-1 text-sm text-accent-red">
                           {violatedRules.map((v, i) => (
                             <li key={i}>
                               {v.name}
                               {v.matchedIn && (
-                                <span className="ml-1 text-xs text-red-600">(in {v.matchedIn})</span>
+                                <span className="ml-1 text-xs text-accent-red">(in {v.matchedIn})</span>
                               )}
                             </li>
                           ))}
@@ -1354,29 +1354,29 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                 </section>
 
                 <section className={cardBase}>
-                  <div className="flex items-center gap-2 border-b border-gray-100 px-5 py-4">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-100 text-violet-600">
+                  <div className="flex items-center gap-2 border-b border-border-default px-5 py-4">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-blue/10 text-accent-blue">
                       <Sparkles className="h-5 w-5" />
                     </span>
-                    <h2 className="text-base font-semibold text-gray-900">AI Call Assistant</h2>
+                    <h2 className="text-base font-semibold text-text-primary">AI Call Assistant</h2>
                   </div>
                   <div className="space-y-4 px-5 py-6">
                     {assistantTranscript && (
-                      <div className="rounded-lg border border-violet-200 bg-violet-50/50 p-3">
-                        <p className="text-xs font-medium uppercase tracking-wide text-violet-700">STT (AssemblyAI)</p>
-                        <p className="mt-1 text-sm text-gray-800">{assistantTranscript}</p>
+                      <div className="rounded-lg border border-accent-blue/20 bg-accent-blue/5 p-3">
+                        <p className="text-xs font-medium uppercase tracking-wide text-accent-blue-light">STT (AssemblyAI)</p>
+                        <p className="mt-1 text-sm text-text-primary">{assistantTranscript}</p>
                       </div>
                     )}
                     {assistantSuggestion && (
-                      <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 p-3">
-                        <p className="text-xs font-medium uppercase tracking-wide text-emerald-700">RAG suggestion</p>
-                        <p className="mt-1 text-sm text-gray-800">{assistantSuggestion}</p>
+                      <div className="rounded-lg border border-accent-green/20 bg-accent-green/10 p-3">
+                        <p className="text-xs font-medium uppercase tracking-wide text-accent-green">RAG suggestion</p>
+                        <p className="mt-1 text-sm text-text-primary">{assistantSuggestion}</p>
                       </div>
                     )}
-                    <p className="text-sm font-medium text-gray-700">Quick Answers:</p>
+                    <p className="text-sm font-medium text-text-secondary">Quick Answers:</p>
                     <div className="flex flex-wrap gap-2">
                       {QUICK_ANSWERS.map((q) => (
-                        <button key={q} type="button" className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-100">
+                        <button key={q} type="button" className="rounded-lg border border-border-default bg-surface px-3 py-2 text-left text-sm font-medium text-text-secondary hover:bg-subtle">
                           {q}
                         </button>
                       ))}
@@ -1385,13 +1385,13 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                       <input
                         type="text"
                         placeholder="Ask anything about your product"
-                        className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-500 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500"
+                        className="min-w-0 flex-1 rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-blue focus:outline-none focus:ring-1 focus:ring-border-focus"
                       />
-                      <button type="button" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-violet-600 text-white hover:bg-violet-700">
+                      <button type="button" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-blue text-white hover:bg-accent-blue/90">
                         <Search className="h-5 w-5" />
                       </button>
                     </div>
-                    <p className="flex items-center justify-center gap-1.5 text-xs text-gray-500">
+                    <p className="flex items-center justify-center gap-1.5 text-xs text-text-muted">
                       <Sparkles className="h-3.5 w-3.5" /> STT stream (AssemblyAI) + RAG suggestions during the call
                     </p>
                   </div>
@@ -1400,17 +1400,17 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
             )}
 
             <section className={cardBase}>
-              <div className="flex items-center gap-2 border-b border-gray-100 px-5 py-4">
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-100 text-amber-600">
+              <div className="flex items-center gap-2 border-b border-border-default px-5 py-4">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-amber/10 text-accent-amber">
                   <Lightbulb className="h-5 w-5" />
                 </span>
-                <h2 className="text-base font-semibold text-gray-900">AI Coach</h2>
+                <h2 className="text-base font-semibold text-text-primary">AI Coach</h2>
               </div>
               <div className="space-y-3 px-5 py-6">
                 {isEnded ? (
-                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Next Action</p>
-                    <p className="mt-1 text-sm font-medium text-gray-800">
+                  <div className="rounded-lg border border-accent-green/20 bg-accent-green/10 p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-accent-green">Next Action</p>
+                    <p className="mt-1 text-sm font-medium text-text-primary">
                       Attempt a follow-up call at a later time with a clear introduction and purpose to engage the customer.
                     </p>
                   </div>
@@ -1418,7 +1418,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                   AI_COACH_PROMPTS.map((prompt, i) => (
                     <div
                       key={i}
-                      className={`rounded-lg border p-4 text-sm font-medium text-gray-800 ${i === 0 ? "border-sky-200 bg-sky-50/80" : "border-violet-200 bg-violet-50/50"}`}
+                      className={`rounded-lg border p-4 text-sm font-medium text-text-primary ${i === 0 ? "border-accent-blue/20 bg-accent-blue/10" : "border-accent-blue/20 bg-accent-blue/5"}`}
                     >
                       {prompt}
                     </div>
@@ -1428,12 +1428,12 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
             </section>
 
             <section className={cardBase}>
-              <div className="flex items-center gap-2 border-b border-gray-100 px-5 py-4">
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600">
+              <div className="flex items-center gap-2 border-b border-border-default px-5 py-4">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-green/10 text-accent-green">
                   <ShieldCheck className="h-5 w-5" />
                 </span>
-                <h2 className="text-base font-semibold text-gray-900">Compliance</h2>
-                <span className="ml-auto text-sm font-medium text-gray-500">
+                <h2 className="text-base font-semibold text-text-primary">Compliance</h2>
+                <span className="ml-auto text-sm font-medium text-text-muted">
                   {compliancePercentage}%
                 </span>
               </div>
@@ -1441,22 +1441,22 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                 {COMPLIANCE_ITEMS.map((item) => (
                   <li key={item.id} className="flex items-center gap-3">
                     {satisfiedRules.includes(item.id) ? (
-                      <Check className="h-5 w-5 shrink-0 text-emerald-600" />
+                      <Check className="h-5 w-5 shrink-0 text-accent-green" />
                     ) : (
-                      <span className="h-5 w-5 shrink-0 rounded-full border-2 border-gray-300" />
+                      <span className="h-5 w-5 shrink-0 rounded-full border-2 border-border-default" />
                     )}
-                    <span className={`text-sm font-medium ${satisfiedRules.includes(item.id) ? "text-gray-900" : "text-gray-500"}`}>
+                    <span className={`text-sm font-medium ${satisfiedRules.includes(item.id) ? "text-text-primary" : "text-text-muted"}`}>
                       {item.label}
                     </span>
                   </li>
                 ))}
                 {violatedRules.length > 0 && (
-                  <li className="rounded-lg border border-red-200 bg-red-50 p-3">
-                    <p className="flex items-center gap-2 text-sm font-semibold text-red-800">
+                  <li className="rounded-lg border border-accent-red/20 bg-accent-red/10 p-3">
+                    <p className="flex items-center gap-2 text-sm font-semibold text-accent-red">
                       <AlertTriangle className="h-4 w-4" />
                       Prohibited language
                     </p>
-                    <ul className="mt-1 space-y-0.5 text-xs text-red-700">
+                    <ul className="mt-1 space-y-0.5 text-xs text-accent-red">
                       {violatedRules.map((v, i) => (
                         <li key={i}>{v.name}</li>
                       ))}
@@ -1468,7 +1468,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
 
             {isEnded && savedCall?.ringcentralCallId && currentCallId && (
               <section className={cardBase}>
-                <h2 className="border-b border-gray-100 px-5 py-4 text-base font-semibold text-gray-900">RingCentral Recording</h2>
+                <h2 className="border-b border-border-default px-5 py-4 text-base font-semibold text-text-primary">RingCentral Recording</h2>
                 <div className="p-5">
                   <RcRecordingPlayer callId={currentCallId} />
                 </div>
@@ -1477,15 +1477,15 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
 
             {isEnded && (
               <section className={cardBase}>
-                <h2 className="border-b border-gray-100 px-5 py-4 text-base font-semibold text-gray-900">Call Disposition</h2>
+                <h2 className="border-b border-border-default px-5 py-4 text-base font-semibold text-text-primary">Call Disposition</h2>
                 <div className="grid gap-6 p-5 sm:grid-cols-2">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700">Call Outcome *</label>
+                    <label className="block text-sm font-medium text-text-secondary">Call Outcome *</label>
                     <div className="relative mt-1">
                       <select
                         value={callOutcome}
                         onChange={(e) => setCallOutcome(e.target.value)}
-                        className="w-full appearance-none rounded-lg border border-gray-300 bg-white py-2.5 pl-3 pr-10 text-sm text-gray-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                        className="w-full appearance-none rounded-lg border border-border-strong bg-surface py-2.5 pl-3 pr-10 text-sm text-text-primary focus:border-accent-blue focus:outline-none focus:ring-1 focus:ring-border-focus"
                       >
                         <option value="">Select outcome</option>
                         {CALL_OUTCOMES.map((o) => (
@@ -1494,26 +1494,26 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
                           </option>
                         ))}
                       </select>
-                      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500" />
+                      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-text-muted" />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700">Call Notes</label>
+                    <label className="block text-sm font-medium text-text-secondary">Call Notes</label>
                     <textarea
                       value={callNotes}
                       onChange={(e) => setCallNotes(e.target.value)}
                       rows={4}
-                      className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                      className="mt-1 w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-text-primary focus:border-accent-blue focus:outline-none focus:ring-1 focus:ring-border-focus"
                       placeholder="Summarize the call..."
                     />
                   </div>
                 </div>
-                <div className="flex justify-end gap-3 border-t border-gray-100 px-5 py-4">
-                  <Button variant="outline" className="border-gray-300 text-gray-700 hover:bg-gray-50" onClick={resetToDialer}>
+                <div className="flex justify-end gap-3 border-t border-border-default px-5 py-4">
+                  <Button variant="outline" className="border-border-strong text-text-secondary hover:bg-subtle" onClick={resetToDialer}>
                     Discard
                   </Button>
                   <Button
-                    className="bg-emerald-600 text-white hover:bg-emerald-700 focus-visible:ring-emerald-500"
+                    className="bg-accent-green text-white hover:bg-accent-green/90 focus-visible:ring-border-focus"
                     leftIcon={<Check className="h-5 w-5" />}
                     onClick={async () => {
                       if (currentCallId) {
@@ -1549,7 +1549,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
 
       <a
         href="#"
-        className="fixed bottom-6 right-6 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-lg hover:from-violet-600 hover:to-indigo-700 md:right-auto md:left-[17rem]"
+        className="fixed bottom-6 right-6 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-accent-blue text-white hover:bg-accent-blue/90 md:right-auto md:left-[17rem]"
         aria-label="Open chat"
       >
         <MessageCircle className="h-6 w-6" />

@@ -44,27 +44,27 @@ export default function ForgotPasswordPage() {
     return (
       <AuthCard>
         <div className="flex flex-col gap-6 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-gray-200 bg-gray-100">
-            <Mail className="h-7 w-7 text-gray-800" strokeWidth={1.5} />
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-border-default bg-elevated">
+            <Mail className="h-7 w-7 text-text-primary" strokeWidth={1.5} />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">
+            <h1 className="text-2xl font-bold text-text-primary">
               Check your email
             </h1>
-            <p className="mt-2 text-base text-gray-600">
+            <p className="mt-2 text-base text-text-muted">
               We&apos;ve sent password reset instructions to
             </p>
-            <p className="mt-0.5 text-lg font-semibold text-gray-900">{email}</p>
+            <p className="mt-0.5 text-lg font-semibold text-text-primary">{email}</p>
           </div>
           <div
-            className="rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-center text-sm text-green-700"
+            className="rounded-lg border border-accent-green/30 bg-accent-green/10 px-4 py-3 text-center text-sm text-accent-green"
             role="status"
           >
             Please check your email for the password reset link. It may take a few minutes to arrive.
           </div>
           <Link
             href="/login"
-            className="inline-flex items-center gap-1 text-sm font-medium text-gray-700 hover:text-gray-900 w-fit"
+            className="inline-flex items-center gap-1 text-sm font-medium text-text-secondary hover:text-text-primary w-fit"
           >
             ← Back to sign in
           </Link>
@@ -78,17 +78,17 @@ export default function ForgotPasswordPage() {
       <div className="flex flex-col gap-6">
         <Link
           href="/login"
-          className="inline-flex items-center gap-1 text-sm font-medium text-gray-700 hover:text-gray-900 w-fit"
+          className="inline-flex items-center gap-1 text-sm font-medium text-text-secondary hover:text-text-primary w-fit"
         >
           ← Back to sign in
         </Link>
 
         <SwpLogo />
         <div className="text-center">
-          <h1 className="text-3xl font-bold text-black">
+          <h1 className="text-3xl font-bold text-text-primary">
             Reset your password
           </h1>
-          <p className="mt-2 text-gray-600">
+          <p className="mt-2 text-text-muted">
             Enter your email and we&apos;ll send you a link to reset your
             password
           </p>
@@ -111,8 +111,7 @@ export default function ForgotPasswordPage() {
           />
           {formError && (
             <div
-              className="w-full rounded-lg py-3 text-center text-sm font-medium text-red-600"
-              style={{ backgroundColor: "#FEE8E7" }}
+              className="w-full rounded-lg bg-accent-red/10 py-3 text-center text-sm font-medium text-accent-red"
               role="alert"
             >
               {formError}

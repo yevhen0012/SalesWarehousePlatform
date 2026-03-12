@@ -19,6 +19,9 @@ import {
   TrendingUp,
   Award,
   Sparkles,
+  PhoneCall,
+  Users,
+  Calendar,
 } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
 import { Button } from "@/components/ui/Button";
@@ -28,14 +31,14 @@ import { api } from "@/lib/api";
 const GOAL_TARGETS = { calls: 50, connects: 20, qualified: 5, booked: 2 };
 
 const SKILLS = [
-  { id: "opening", label: "Opening", icon: Rocket, color: "text-red-500" },
-  { id: "discovery", label: "Discovery", icon: Search, color: "text-gray-600" },
-  { id: "objection", label: "Objection Handling", icon: Shield, color: "text-red-500" },
-  { id: "closing", label: "Closing", icon: CheckSquare, color: "text-green-600" },
-  { id: "compliance", label: "Compliance", icon: Scale, color: "text-gray-600" },
-  { id: "product", label: "Product Knowledge", icon: BookOpen, color: "text-green-600" },
-  { id: "communication", label: "Communication", icon: MessageSquare, color: "text-gray-600" },
-  { id: "listening", label: "Active Listening", icon: Lightbulb, color: "text-amber-500" },
+  { id: "opening", label: "Opening", icon: Rocket, color: "text-accent-red" },
+  { id: "discovery", label: "Discovery", icon: Search, color: "text-text-muted" },
+  { id: "objection", label: "Objection Handling", icon: Shield, color: "text-accent-red" },
+  { id: "closing", label: "Closing", icon: CheckSquare, color: "text-accent-green" },
+  { id: "compliance", label: "Compliance", icon: Scale, color: "text-text-muted" },
+  { id: "product", label: "Product Knowledge", icon: BookOpen, color: "text-accent-green" },
+  { id: "communication", label: "Communication", icon: MessageSquare, color: "text-text-muted" },
+  { id: "listening", label: "Active Listening", icon: Lightbulb, color: "text-accent-amber" },
 ];
 
 function getGreeting() {
@@ -82,205 +85,146 @@ export default function DashboardPage() {
     return () => window.removeEventListener("focus", onFocus);
   }, [fetchGoals]);
 
-  const cardBase = "rounded-xl border border-gray-200 bg-white shadow-sm";
   const goalItems = [
-    { value: goals ? `${goals.calls}/${GOAL_TARGETS.calls}` : "—/50", label: "Calls" },
-    { value: goals ? `${goals.connects}/${GOAL_TARGETS.connects}` : "—/20", label: "Connects" },
-    { value: goals ? `${goals.qualified}/${GOAL_TARGETS.qualified}` : "—/5", label: "Qualified" },
-    { value: goals ? `${goals.booked}/${GOAL_TARGETS.booked}` : "—/2", label: "Booked" },
+    { value: goals ? `${goals.calls}/${GOAL_TARGETS.calls}` : "—/50", label: "Calls Today", icon: PhoneCall, color: "text-accent-blue-light" },
+    { value: goals ? `${goals.connects}/${GOAL_TARGETS.connects}` : "—/20", label: "Connected", icon: Users, color: "text-accent-cyan" },
+    { value: goals ? `${goals.qualified}/${GOAL_TARGETS.qualified}` : "—/5", label: "Qualified", icon: Target, color: "text-accent-green" },
+    { value: goals ? `${goals.booked}/${GOAL_TARGETS.booked}` : "—/2", label: "Booked", icon: Calendar, color: "text-accent-amber" },
   ];
 
   return (
-    <div className="min-h-full bg-gray-100/80">
-      <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-        {/* Header: Greeting + Dialer */}
+    <div className="min-h-full bg-canvas">
+      <div className="mx-auto max-w-[1400px] space-y-6 px-6 py-6">
+        {/* Header */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
+            <h1 className="text-page-title">
               {greeting}, {name}
             </h1>
-            <p className="mt-1 text-sm text-gray-500">Let&apos;s make today count</p>
+            <p className="mt-1 text-sm text-text-muted">Let&apos;s make today count</p>
           </div>
-          <div className="flex shrink-0 gap-2">
-            <Button
-              className="bg-emerald-600 text-white hover:bg-emerald-700 focus-visible:ring-emerald-500"
-              leftIcon={<Phone className="h-5 w-5" />}
-              onClick={() => router.push("/dashboard/rep-portal/dialer")}
+          <Button
+            leftIcon={<Phone className="h-4 w-4" />}
+            onClick={() => router.push("/dashboard/rep-portal/dialer")}
+          >
+            Open Dialer
+          </Button>
+        </div>
+
+        {/* KPI Cards — 4-column grid */}
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {goalItems.map(({ value, label, icon: Icon, color }, i) => (
+            <div
+              key={label}
+              className="animate-card-enter rounded-lg border border-border-default bg-surface p-5"
+              style={{ animationDelay: `${i * 50}ms` }}
             >
-              Dialer
+              <span className={`flex h-8 w-8 items-center justify-center rounded-md bg-elevated ${color}`}>
+                <Icon className="h-4 w-4" />
+              </span>
+              <p className="mt-3 font-mono text-[28px] font-medium leading-none text-text-primary">
+                {goalsLoading && value.startsWith("—") ? "…" : value}
+              </p>
+              <p className="mt-1.5 text-xs font-medium text-text-muted">{label}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* Call History */}
+        <div className="animate-card-enter" style={{ animationDelay: "200ms" }}>
+          <CallLogsSection key={callLogsKey} />
+        </div>
+
+        {/* AI Lead Intelligence */}
+        <div className="animate-card-enter rounded-lg border border-border-default bg-surface" style={{ animationDelay: "250ms" }}>
+          <div className="flex flex-col items-center px-5 py-10 text-center">
+            <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-lg bg-elevated text-accent-blue-light">
+              <Brain className="h-6 w-6" />
+            </span>
+            <h2 className="font-display text-base font-semibold text-text-primary">AI Lead Intelligence</h2>
+            <p className="mt-1 max-w-sm text-sm text-text-muted">
+              Get personalized outreach strategies and engagement predictions
+            </p>
+            <Button className="mt-4" variant="secondary" size="sm" leftIcon={<Sparkles className="h-4 w-4" />}>
+              Analyze Lead
             </Button>
           </div>
         </div>
 
-        {/* Today's Goals */}
-        <section className={cardBase}>
-          <div className="flex items-center gap-2 border-b border-gray-100 px-5 py-4">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-violet-100 text-violet-600">
-              <Target className="h-5 w-5" />
-            </span>
-            <h2 className="text-base font-semibold text-gray-900">Today&apos;s Goals</h2>
-          </div>
-          <div className="grid grid-cols-2 gap-6 px-5 py-5 sm:grid-cols-4">
-            {goalItems.map(({ value, label }) => (
-              <div key={label} className="border-b border-gray-200 pb-2">
-                <p className="text-2xl font-bold text-gray-900">
-                  {goalsLoading && value.startsWith("—") ? "…" : value}
-                </p>
-                <p className="mt-1 text-sm text-gray-500">{label}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Call History */}
-        <section className={cardBase}>
-          <div className="flex items-center gap-2 border-b border-gray-100 px-5 py-4">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-violet-100 text-violet-600">
-              <Clock className="h-5 w-5" />
-            </span>
-            <h2 className="text-base font-semibold text-gray-900">Recent Calls</h2>
-          </div>
-          <div className="mt-6">
-            <CallLogsSection key={callLogsKey} />
-          </div>
-        </section>
-
-        {/* AI Lead Intelligence */}
-        <section className={cardBase}>
-          <div className="flex flex-col items-center px-5 py-8 text-center">
-            <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-violet-100 text-violet-600">
-              <Brain className="h-8 w-8" />
-            </span>
-            <h2 className="text-lg font-bold text-gray-900">AI Lead Intelligence</h2>
-            <p className="mt-1 max-w-sm text-sm text-gray-500">
-              Get personalized outreach strategies and engagement predictions
-            </p>
-            <Button
-              className="mt-4 bg-gray-800 text-white hover:bg-gray-900 focus-visible:ring-gray-600"
-              size="md"
-              leftIcon={<Sparkles className="h-4 w-4" />}
-            >
-              Analyze Lead
-            </Button>
-          </div>
-        </section>
-
-        {/* My Skills + Current Skill Levels */}
-        <section className={cardBase}>
-          <div className="flex flex-col gap-4 border-b border-gray-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-violet-100 text-violet-600">
-                <User className="h-5 w-5" />
+        {/* Skills Section */}
+        <div className="animate-card-enter rounded-lg border border-border-default bg-surface" style={{ animationDelay: "300ms" }}>
+          <div className="flex flex-col gap-4 border-b border-border-default px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <span className="flex h-8 w-8 items-center justify-center rounded-md bg-elevated text-accent-blue-light">
+                <User className="h-4 w-4" />
               </span>
               <div>
-                <h2 className="text-base font-semibold text-gray-900">My Skills</h2>
-                <p className="text-sm text-gray-500">AI-analyzed proficiencies from your calls</p>
+                <h2 className="text-sm font-semibold text-text-primary">My Skills</h2>
+                <p className="text-xs text-text-muted">AI-analyzed proficiencies from your calls</p>
               </div>
             </div>
-            <Button
-              className="shrink-0 bg-violet-600 text-white hover:bg-violet-700 focus-visible:ring-violet-500"
-              size="sm"
-              leftIcon={<Sparkles className="h-4 w-4" />}
-            >
+            <Button variant="outline" size="sm" leftIcon={<Sparkles className="h-4 w-4" />}>
               Get AI Recommendations
             </Button>
           </div>
           <div className="px-5 py-4">
-            <h3 className="text-sm font-semibold text-gray-900">Current Skill Levels</h3>
-            <p className="mt-0.5 text-sm text-gray-500">
+            <p className="text-section-header">Current Skill Levels</p>
+            <p className="mt-1 text-xs text-text-muted">
               Based on your recent {goals?.calls ?? 0} calls
             </p>
-            <ul className="mt-4 space-y-0 divide-y divide-gray-100">
+            <ul className="mt-4 space-y-0 divide-y divide-border-default">
               {SKILLS.map(({ id, label, icon: Icon, color }) => (
                 <li key={id} className="flex items-center gap-3 py-3 first:pt-0">
                   <span className={`shrink-0 ${color}`}>
-                    <Icon className="h-5 w-5" />
+                    <Icon className="h-4 w-4" />
                   </span>
-                  <span className="min-w-0 flex-1 text-sm font-medium text-gray-900">{label}</span>
-                  <div className="h-2 w-24 shrink-0 overflow-hidden rounded-full bg-gray-200">
-                    <div className="h-full w-0 rounded-full bg-gray-300" style={{ width: "0%" }} />
+                  <span className="min-w-0 flex-1 text-[13px] font-medium text-text-secondary">{label}</span>
+                  <div className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-elevated">
+                    <div className="h-full w-0 rounded-full bg-border-strong" style={{ width: "0%" }} />
                   </div>
-                  <span className="w-8 shrink-0 text-right text-sm font-medium text-red-600">0%</span>
+                  <span className="w-8 shrink-0 text-right font-mono text-xs font-medium text-accent-red">0%</span>
                 </li>
               ))}
             </ul>
           </div>
-        </section>
+        </div>
 
-        {/* Three metric cards */}
+        {/* Three metric cards row */}
         <div className="grid gap-4 sm:grid-cols-3">
-          <div className={cardBase}>
-            <div className="p-5">
-              <div className="flex items-center gap-2">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-100 text-red-600">
-                  <Clock className="h-5 w-5" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-semibold text-gray-900">Callbacks Due</h3>
-                    <span className="rounded-full bg-red-500 px-2.5 py-0.5 text-xs font-medium text-white">4</span>
+          {[
+            { icon: Clock, label: "Callbacks Due", count: "4", desc: "4 callbacks scheduled for today", color: "text-accent-red", btn: "View Queue" },
+            { icon: TrendingUp, label: "High Intent", count: "7", desc: "Hot leads ready to convert", color: "text-accent-green", btn: "Call Now" },
+            { icon: Award, label: "Active Campaigns", count: "0", desc: "Campaigns you're certified for", color: "text-accent-amber", btn: "View Details" },
+          ].map(({ icon: Icon, label, count, desc, color, btn }, i) => (
+            <div key={label} className="animate-card-enter rounded-lg border border-border-default bg-surface" style={{ animationDelay: `${350 + i * 50}ms` }}>
+              <div className="p-5">
+                <div className="flex items-center gap-3">
+                  <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-elevated ${color}`}>
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-[13px] font-semibold text-text-primary">{label}</h3>
+                      <span className={`rounded ${color.replace("text-", "bg-")}/10 px-1.5 py-0.5 text-[11px] font-medium ${color}`}>{count}</span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-text-muted">{desc}</p>
                   </div>
-                  <p className="mt-0.5 text-xs text-gray-500">You have 4 callbacks scheduled for today</p>
                 </div>
               </div>
-            </div>
-            <div className="border-t border-gray-100 px-5 pb-4 pt-3">
-              <Button variant="outline" size="sm" className="w-full">
-                View Queue
-              </Button>
-            </div>
-          </div>
-          <div className={cardBase}>
-            <div className="p-5">
-              <div className="flex items-center gap-2">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600">
-                  <TrendingUp className="h-5 w-5" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-semibold text-gray-900">High Intent</h3>
-                    <span className="rounded-full bg-emerald-500 px-2.5 py-0.5 text-xs font-medium text-white">7</span>
-                  </div>
-                  <p className="mt-0.5 text-xs text-gray-500">Hot leads ready to convert right now</p>
-                </div>
+              <div className="border-t border-border-default px-5 py-3">
+                <Button variant="outline" size="sm" className="w-full">{btn}</Button>
               </div>
             </div>
-            <div className="border-t border-gray-100 px-5 pb-4 pt-3">
-              <Button variant="outline" size="sm" className="w-full">
-                Call Now
-              </Button>
-            </div>
-          </div>
-          <div className={cardBase}>
-            <div className="p-5">
-              <div className="flex items-center gap-2">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-600">
-                  <Award className="h-5 w-5" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-semibold text-gray-900">Active Campaigns</h3>
-                    <span className="rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-medium text-white">0</span>
-                  </div>
-                  <p className="mt-0.5 text-xs text-gray-500">Campaigns you&apos;re certified for</p>
-                </div>
-              </div>
-            </div>
-            <div className="border-t border-gray-100 px-5 pb-4 pt-3">
-              <Button variant="outline" size="sm" className="w-full">
-                View Details
-              </Button>
-            </div>
-          </div>
+          ))}
         </div>
 
         {/* My Active Campaigns */}
-        <section className={cardBase}>
+        <div className="animate-card-enter rounded-lg border border-border-default bg-surface" style={{ animationDelay: "500ms" }}>
           <div className="px-5 py-4">
-            <h2 className="text-base font-semibold text-gray-900">My Active Campaigns</h2>
-            <p className="mt-4 py-8 text-center text-sm text-gray-500">No active campaigns assigned</p>
+            <p className="text-section-header">My Active Campaigns</p>
+            <p className="mt-4 py-8 text-center text-sm text-text-muted">No active campaigns assigned</p>
           </div>
-        </section>
+        </div>
       </div>
     </div>
   );
