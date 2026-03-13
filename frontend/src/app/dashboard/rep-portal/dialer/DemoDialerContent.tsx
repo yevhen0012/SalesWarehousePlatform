@@ -335,24 +335,28 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
       endOfTurn?: boolean;
     }) ?? {};
     const text = typeof msg.text === "string" ? msg.text.trim() : "";
-    // AssemblyAI mode: backend sends transcript events. When using browser STT only, skip backend transcript.
+    // AssemblyAI mode: backend sends transcript events (partial then final). Replace last line for same speaker to avoid duplicates.
     if (USE_ASSEMBLYAI_LIVE_TRANSCRIPTION && msg.type === "transcript" && text) {
       const last = lastSimulateRef.current;
       if (last && last.text === text && Date.now() - last.ts < 2500) {
         lastSimulateRef.current = null;
         return;
       }
-      console.log("[Live transcript] step — received transcript", { speaker: msg.speaker, text: text.slice(0, 80) });
-      setTranscripts((prev) => [
-        ...prev,
-        {
-          speaker: (msg.speaker === "rep" || msg.speaker === "customer" || msg.speaker === "ai"
-            ? msg.speaker
-            : "rep") as "rep" | "customer" | "ai",
-          text,
-          timestamp: typeof msg.timestamp === "number" ? msg.timestamp : Math.floor(Date.now() / 1000),
-        },
-      ]);
+      const speaker = (msg.speaker === "rep" || msg.speaker === "customer" || msg.speaker === "ai"
+        ? msg.speaker
+        : "rep") as "rep" | "customer" | "ai";
+      const isFinal = msg.isFinal !== false;
+      const ts = typeof msg.timestamp === "number" ? msg.timestamp : Math.floor(Date.now() / 1000);
+      const entry: TranscriptEntry = { speaker, text, timestamp: ts };
+      setTranscripts((prev) => {
+        const lastEntry = prev.length > 0 ? prev[prev.length - 1] : null;
+        const sameSpeaker = lastEntry?.speaker === speaker;
+        // Partial or final for same speaker: replace last line so we don't show "can" / "can you" / "can you hear" as separate rows
+        if (sameSpeaker) {
+          return prev.length === 0 ? [entry] : [...prev.slice(0, -1), entry];
+        }
+        return [...prev, entry];
+      });
     }
     if (msg.type === "compliance") {
       console.log("[Compliance] step — received", { score: msg.score, satisfiedCount: msg.satisfiedRules?.length, violatedCount: msg.violatedRules?.length });
