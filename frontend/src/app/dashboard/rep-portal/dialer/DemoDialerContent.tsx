@@ -1045,7 +1045,7 @@ export function DemoDialerContent({ callState, complianceEvaluationType = "incal
           );
         })
         .catch(() => {});
-    }, 350);
+    }, 150);
     return () => clearTimeout(timer);
   }, [callState, transcripts]);
 
